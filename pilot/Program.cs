@@ -417,6 +417,17 @@ api.MapPost("/deliveries/{id}/confirm",async(string id,POD req,HttpContext ctx,P
     row.SetAttributeValue("accepted",PilotStore.Money(req.Accepted));row.SetAttributeValue("receiver",req.Receiver.Trim());
     row.SetAttributeValue("confirmedAt",DateTime.UtcNow.ToString("O"));return Render(row);
 }));
+api.MapGet("/collections/{id}/receipt.pdf",async(string id,HttpContext ctx,PilotStore store)=>
+    await store.Read<IResult>(d=>{
+        var root=d.Root!;
+        var receipt=PilotStore.ById(root.Element("collections")!,id);
+        if(receipt is null)return Results.NotFound();
+        if(!CanAccessShop(root,ctx,PilotStore.Attr(receipt,"retailerId")))
+            return Results.Forbid();
+        var props=Render(receipt);
+        var pdf=ReceiptPdf.Create(props);
+        return Results.File(pdf,"application/pdf","badri-collection-"+id[..Math.Min(id.Length,12)]+".pdf");
+    }));
 api.MapPost("/collections",async(NewCollection req,HttpContext ctx,PilotStore s)=>await Change(ctx,s,"collection.record",["Owner","Salesperson"],d=>{
     var root=d.Root!;var bill=PilotStore.ById(root.Element("bills")!,req.BillId)??throw new InvalidOperationException("Only verified posted bills may receive demo payments");
     if(!CanAccessShop(root,ctx,PilotStore.Attr(bill,"retailerId")))
