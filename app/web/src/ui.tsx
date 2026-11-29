@@ -15,14 +15,20 @@ export function Top({ title, left, right }: { title: string; left?: ReactNode; r
 
 export function Err({ msg }: { msg: string | null }) { return msg ? <div className="err" role="alert">{msg}</div> : null; }
 
-export function NumPad({ value, onChange, max = 9 }: { value: string; onChange: (v: string) => void; max?: number }) {
-  const press = (d: string) => { if (value.length < max) onChange(value === "0" ? d : value + d); };
+export function NumPad({ value, onChange, max = 9, decimal = false }: { value: string; onChange: (v: string) => void; max?: number; decimal?: boolean }) {
+  const press = (d: string) => {
+    if (value.length >= max) return;
+    const dot = value.indexOf(".");
+    if (dot >= 0 && value.length - dot > 2) return;          // at most 2 digits after the point (paise)
+    onChange(value === "0" ? d : value + d);
+  };
+  const point = () => { if (!value.includes(".") && value.length < max) onChange((value || "0") + "."); };
   return (
     <div className="pad" role="group" aria-label="number pad">
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} onClick={() => press(d)}>{d}</button>)}
       <button className="del" aria-label="delete" onClick={() => onChange(value.slice(0, -1))}><Delete size={28} aria-hidden /></button>
       <button onClick={() => press("0")}>0</button>
-      <button onClick={() => onChange("")} aria-label="clear">C</button>
+      {decimal ? <button onClick={point} aria-label="decimal point">.</button> : <button onClick={() => onChange("")} aria-label="clear">C</button>}
     </div>
   );
 }

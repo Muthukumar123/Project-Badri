@@ -13,8 +13,17 @@ export const api = {
   patch: <T,>(u: string, b?: unknown) => call<T>("PATCH", u, b ?? {}),
 };
 
-export const rupees = (paise: number) => "₹" + new Intl.NumberFormat("en-IN").format(Math.round(paise) / 100);
-export const rupeesShort = (paise: number) => new Intl.NumberFormat("en-IN").format(Math.round(paise) / 100);
+// Money is always whole paise inside the app. On screen it is rupees and paise: ₹1,23,456.50 (Indian digit grouping, always 2 decimals).
+const inr = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const rupeesShort = (paise: number) => inr.format(Math.round(paise) / 100);
+export const rupees = (paise: number) => "₹" + rupeesShort(paise);
+/** "1234.5" -> 123450 paise. Pure string maths, no floating point. Returns 0 for empty or invalid text. */
+export const toPaise = (text: string) => {
+  const m = /^(\d*)(?:\.(\d{0,2}))?$/.exec(text.trim()); if (!m) return 0;
+  return Number(m[1] || "0") * 100 + Number((m[2] ?? "").padEnd(2, "0") || "0");
+};
+/** Amount typed so far (e.g. "1234.5") shown with Indian grouping but without forcing decimals while typing: 1,234.5 */
+export const typed = (text: string) => { if (!text) return "₹"; const [i, d] = text.split("."); return "₹" + new Intl.NumberFormat("en-IN").format(Number(i || "0")) + (d !== undefined ? "." + d : ""); };
 export const newOp = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
 
 export interface Me { user: { id: string; display_name: string; display_name_ta: string | null; ui_mode: "Simple" | "Standard"; preferred_language: string }; business: { id: string; name: string }; roles: string[]; permissions: string[] }

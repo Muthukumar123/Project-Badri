@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins } from "lucide-react";
-import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, type Me, type Visit } from "./api";
+import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, toPaise, typed, type Me, type Visit } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
 
@@ -87,7 +87,7 @@ export function Collect({ id }: { id: string }) {
   const op = useRef(newOp()); // one id per screen: a retry or a double tap can never save the money twice
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
   useEffect(() => { api.get<Dues>(`/api/retailers/${id}/dues`).then(setDues).catch((e) => setErr(msg(e, t))); api.get<any[]>("/api/retailers?limit=200").then((l) => setShop(l.find((r) => r.id === id))); }, [id]);
-  const amount = Number(digits || 0) * 100;
+  const amount = toPaise(digits);
   const allocations = useMemo(() => { let left = amount; const out: { invoice_id: string; amount_paise: number; bill_no: string }[] = []; for (const b of dues?.bills ?? []) { if (left <= 0) break; const a = Math.min(left, b.balance_paise); out.push({ invoice_id: b.invoice_id, amount_paise: a, bill_no: b.bill_no }); left -= a; } return { out, advance: left }; }, [dues, amount]);
   const save = async () => {
     if (busy) return; setBusy(true); setErr(null);
@@ -108,8 +108,8 @@ export function Collect({ id }: { id: string }) {
       {shop && <h2>{shopName(shop, ta)}</h2>}
       <Err msg={err} />
       {step === "amount" && <>
-        <h2>{t("amount")}</h2><div className="display" aria-live="polite">{digits ? rupeesShort(amount) : "₹"}</div>
-        <NumPad value={digits} onChange={setDigits} /><button className="btn go block" disabled={amount < 100} onClick={() => setStep("mode")}>{t("next")}</button></>}
+        <h2>{t("amount")}</h2><div className="display" aria-live="polite">{typed(digits)}</div>
+        <NumPad value={digits} onChange={setDigits} max={12} decimal /><button className="btn go block" disabled={amount < 1} onClick={() => setStep("mode")}>{t("next")}</button></>}
       {step === "mode" && <><h2>{t("howPaid")}</h2><div className="grid2">{modes.map(([m, label, Icon, cls]) => <button key={m} className={`btn ${cls} big`} onClick={() => { setMode(m); setStep(m === "Cash" ? "check" : "detail"); }}><Icon size={40} aria-hidden />{label}</button>)}</div></>}
       {step === "detail" && <>
         {(mode === "Upi" || mode === "Bank") && <label className="f">{t("utr")}<input inputMode="numeric" value={utr} onChange={(e) => setUtr(e.target.value.replace(/\W/g, ""))} /></label>}
@@ -120,7 +120,7 @@ export function Collect({ id }: { id: string }) {
       {step === "check" && <>
         <h2>{t("checkIt")}</h2>
         <div className="card" style={{ textAlign: "center" }}><div className="num" style={{ fontSize: 48 }}>{rupees(amount)}</div><div style={{ fontSize: 24, fontWeight: 700 }}>{modeName}</div>
-          <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => speak(`${rupeesShort(amount)} ரூபாய் ${modeName}`)}><Volume2 aria-hidden /> {t("listen")}</button></div>
+          <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => speak(`${Math.floor(amount / 100)} ரூபாய்${amount % 100 ? ` ${amount % 100} பைசா` : ""} ${modeName}`)}><Volume2 aria-hidden /> {t("listen")}</button></div>
         {amount > Math.max(0, (dues?.balance_paise ?? 0) - (dues?.received_not_cleared_paise ?? 0)) && <div className="err" role="alert">{t("moreThanOwed")}: {rupees(Math.max(0, (dues?.balance_paise ?? 0) - (dues?.received_not_cleared_paise ?? 0)))}</div>}
         {allocations.out.length > 0 && <div className="card"><div className="muted">{t("paysBills")}</div>{allocations.out.map((a) => <div key={a.invoice_id} className="row"><span className="grow">{billLabel(a.bill_no)}</span><span className="num">{rupees(a.amount_paise)}</span></div>)}{allocations.advance > 0 && <div className="row"><span className="grow">{t("advance")}</span><span className="num">{rupees(allocations.advance)}</span></div>}</div>}
         <div className="grid2"><button className="btn stop big" onClick={() => setStep("amount")}><XCircle size={36} aria-hidden />{t("no")}</button><button className="btn go big" disabled={busy} onClick={save}><CheckCircle2 size={36} aria-hidden />{t("confirm")}</button></div></>}
@@ -162,14 +162,14 @@ const DENOMS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
 export function Handover() {
   const t = useT();
   const [todo, setTodo] = useState<{ business_date: string; receipt_count: number; expected_paise: number }[] | null>(null);
-  const [counts, setCounts] = useState<Record<number, number>>({}); const [coins, setCoins] = useState(0); const [reason, setReason] = useState(""); const [err, setErr] = useState<string | null>(null);
+  const [counts, setCounts] = useState<Record<number, number>>({}); const [coinsText, setCoinsText] = useState(""); const coinsPaise = toPaise(coinsText); const [reason, setReason] = useState(""); const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState(false); const [busy, setBusy] = useState(false); const [mine, setMine] = useState<any[]>([]);
   const load = () => { api.get<any[]>("/api/handovers/to-hand-over").then(setTodo).catch((e) => setErr(msg(e, t))); api.get<any[]>("/api/handovers").then(setMine).catch(() => undefined); };
   useEffect(load, []);
-  const day = todo?.[0]; const counted = DENOMS.reduce((s, d) => s + d * (counts[d] ?? 0), 0) * 100 + coins * 100; const diff = day ? counted - day.expected_paise : 0;
+  const day = todo?.[0]; const counted = DENOMS.reduce((s, d) => s + d * (counts[d] ?? 0), 0) * 100 + coinsPaise; const diff = day ? counted - day.expected_paise : 0;
   const submit = async () => {
     if (!day || busy) return; setBusy(true); setErr(null);
-    try { await api.post("/api/handovers", { business_date: day.business_date, counts: DENOMS.filter((d) => counts[d]).map((d) => ({ denomination: d, note_count: counts[d] })), coins_paise: 0 + coins * 100 - 0, reason: reason || undefined }); setDone(true); load(); }
+    try { await api.post("/api/handovers", { business_date: day.business_date, counts: DENOMS.filter((d) => counts[d]).map((d) => ({ denomination: d, note_count: counts[d] })), coins_paise: coinsPaise, reason: reason || undefined }); setDone(true); load(); }
     catch (e) { setErr(msg(e, t)); } finally { setBusy(false); }
   };
   if (!todo) return <div className="page"><Err msg={err} /><Loading /></div>;
@@ -183,7 +183,7 @@ export function Handover() {
         <div className="card"><div className="muted">{t("toHandOver")} · {day.business_date}</div><div className="num" style={{ fontSize: 36 }}>{rupees(day.expected_paise)}</div></div>
         <h2>{t("countNotes")}</h2>
         {DENOMS.map((d) => <div key={d} className="card row"><div className="grow num" style={{ fontSize: 24 }}>₹{d}</div><Stepper value={counts[d] ?? 0} onChange={(n) => setCounts({ ...counts, [d]: n })} /></div>)}
-        <label className="f">{t("coins")} (₹)<input inputMode="numeric" value={coins || ""} onChange={(e) => setCoins(Number(e.target.value.replace(/\D/g, "") || 0))} /></label>
+        <label className="f">{t("coins")} (₹)<input inputMode="decimal" value={coinsText} placeholder="0.00" onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ""); if (/^\d*\.?\d{0,2}$/.test(v)) setCoinsText(v); }} /></label>
         <div className="card"><div className="row"><span className="grow">{t("counted")}</span><span className="num">{rupees(counted)}</span></div>
           <div className="row"><span className="grow">{t("difference")}</span><span className={`pill ${diff === 0 ? "go" : "stop"}`}>{diff === 0 ? t("match") : `${diff < 0 ? t("short") : t("extra")} ${rupees(Math.abs(diff))}`}</span></div></div>
         {diff !== 0 && <><h2>{t("whyDifferent")}</h2><div className="seg">{reasons.map(([k, label]) => <button key={k} className={reason === label ? "on" : ""} onClick={() => setReason(label)}>{label}</button>)}</div></>}

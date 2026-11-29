@@ -7,7 +7,7 @@ import { clearReceipt } from "../ledger.js";
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
 const DENOMS = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1] as const;
 const countsIn = z.array(z.object({ denomination: z.number().int().refine((x) => (DENOMS as readonly number[]).includes(x), "Not an Indian note or coin value"), note_count: z.number().int().min(0).max(100000) })).max(10);
-const adjIn = z.array(z.object({ kind: z.enum(["Expense", "ExtraCash", "NotMoney", "Unknown"]), amount_paise: z.number().int().min(100), retailer_id: z.string().optional(), note: z.string().max(200).optional() })).max(30);
+const adjIn = z.array(z.object({ kind: z.enum(["Expense", "ExtraCash", "NotMoney", "Unknown"]), amount_paise: z.number().int().min(1), retailer_id: z.string().optional(), note: z.string().max(200).optional() })).max(30);
 
 function summary(c: Ctx, id: string) {
   return c.db.prepare("SELECT * FROM v_handover_summary WHERE tenant_id=? AND handover_id=?").get(c.tenantId, id) as any;

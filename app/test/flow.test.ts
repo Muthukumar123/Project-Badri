@@ -202,3 +202,17 @@ test("earlier collections (HC) count only after the owner accepts them", async (
   await o.post(`/api/earlier-collections/${hc}/decide`, { decision: "Accepted", reason: "Seen in the old book, page 4" });
   assert.equal((await o.get(`/api/retailers/${shop}/dues`)).balance_paise, R(600));
 });
+
+test("rupees and paise: a receipt of ₹1,234.56 and one of 50 paise are kept exactly", async () => {
+  const { app, db } = await setup();
+  provisionTenant(db, { name: "P", ownerPhone: "9000000041", ownerName: "Owner", pin: "482915" });
+  const o = await login(app, "9000000041", "482915");
+  const shop = (await o.post("/api/retailers", { code: "S1", name: "Shop" })).body.id;
+  const op = { retailer_id: shop, amount_paise: 123456, mode: "Cash", client_op_id: "paise-op-1" };
+  assert.equal((await o.post("/api/receipts", op)).status, 201);
+  assert.equal((await o.post("/api/receipts", { ...op, amount_paise: 50, client_op_id: "paise-op-2" })).status, 201, "50 paise is a valid amount");
+  assert.equal((await o.post("/api/receipts", { ...op, amount_paise: 0, client_op_id: "paise-op-3" })).status, 400, "zero is refused");
+  assert.equal((await o.post("/api/receipts", { ...op, amount_paise: 12.5, client_op_id: "paise-op-4" })).status, 400, "fractions of a paisa are refused");
+  const total = (db.prepare("SELECT SUM(amount_paise) s FROM receipt").get() as any).s;
+  assert.equal(total, 123506);
+});

@@ -120,7 +120,7 @@ export function moneyRoutes(app: FastifyInstance) {
 
   // ---- collections --------------------------------------------------------------------------------
   const receiptIn = z.object({
-    client_op_id: z.string().min(8).max(60), retailer_id: z.string(), amount_paise: z.number().int().min(100).max(10_00_00_000),
+    client_op_id: z.string().min(8).max(60), retailer_id: z.string(), amount_paise: z.number().int().min(1).max(10_00_00_000),
     mode: z.enum(["Cash", "Upi", "Bank", "Cheque"]), // no default: a missing mode is an error, never silently cash
     business_date: date.optional(), allocations: z.array(z.object({ invoice_id: z.string(), amount_paise: z.number().int().min(1) })).max(50).optional(),
     upi: z.object({ utr: z.string().min(6).max(30).optional(), payer_vpa: z.string().max(80).optional() }).optional(),
@@ -254,7 +254,7 @@ export function moneyRoutes(app: FastifyInstance) {
   // ---- HC: earlier collections from the old books --------------------------------------------------
   app.post("/api/earlier-collections", async (req, reply) => {
     const c = ctxOf(req); need(c, "earlier.create");
-    const b = z.object({ retailer_id: z.string(), invoice_id: z.string().optional(), legacy_bill_no: z.string().max(30).optional(), amount_paise: z.number().int().min(100) }).parse(req.body);
+    const b = z.object({ retailer_id: z.string(), invoice_id: z.string().optional(), legacy_bill_no: z.string().max(30).optional(), amount_paise: z.number().int().min(1) }).parse(req.body);
     if (!b.invoice_id && !b.legacy_bill_no) throw bad("bill_needed", "Give the bill number");
     if (!c.db.prepare("SELECT 1 FROM retailer WHERE id=? AND tenant_id=?").get(b.retailer_id, c.tenantId)) throw notFound("Shop not found");
     const id = uid();
