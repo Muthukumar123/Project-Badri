@@ -1080,6 +1080,67 @@ CREATE INDEX ix_payment_request_fk_bank_account_id ON payment_request (tenant_id
 CREATE INDEX ix_payment_request_fk_receipt_id ON payment_request (tenant_id, receipt_id);
 CREATE INDEX ix_payment_request_fk_created_by ON payment_request (tenant_id, created_by);
 
+-- How to reach one shop or one staff member: email address, language, and whether they agreed to email or WhatsApp
+CREATE TABLE contact_pref (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  retailer_id TEXT NULL,
+  user_id TEXT NULL,
+  email TEXT NULL,
+  language TEXT NOT NULL DEFAULT 'both',
+  email_on INTEGER NOT NULL DEFAULT 1,
+  whatsapp_on INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT ck_contact_pref_language CHECK (language IN ('ta','en','both')),
+  CONSTRAINT ck_contact_pref_email_on CHECK (email_on IN (0,1)),
+  CONSTRAINT ck_contact_pref_whatsapp_on CHECK (whatsapp_on IN (0,1)),
+  CONSTRAINT fk_contact_pref_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_contact_pref_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_contact_pref_retailer_id FOREIGN KEY (tenant_id, retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_contact_pref_user_id FOREIGN KEY (tenant_id, user_id) REFERENCES app_user (tenant_id, id),
+  CONSTRAINT ck_contact_pref_1 CHECK (retailer_id IS NOT NULL OR user_id IS NOT NULL)
+);
+CREATE UNIQUE INDEX uq_contact_pref_2 ON contact_pref (tenant_id, retailer_id) WHERE retailer_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_contact_pref_3 ON contact_pref (tenant_id, user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX ix_contact_pref_fk_retailer_id ON contact_pref (tenant_id, retailer_id);
+CREATE INDEX ix_contact_pref_fk_user_id ON contact_pref (tenant_id, user_id);
+
+-- Every confirmation we try to send by email or WhatsApp, and what happened to it
+CREATE TABLE message_out (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  to_retailer_id TEXT NULL,
+  to_user_id TEXT NULL,
+  channel TEXT NOT NULL,
+  to_address TEXT NOT NULL,
+  template_code TEXT NOT NULL,
+  language TEXT NOT NULL,
+  subject TEXT NULL,
+  body TEXT NOT NULL,
+  params_json TEXT NULL,
+  status TEXT NOT NULL DEFAULT 'Queued',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT NULL,
+  last_error TEXT NULL,
+  sent_at TEXT NULL,
+  provider_ref TEXT NULL,
+  dedupe_key TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT ck_message_out_channel CHECK (channel IN ('Email','WhatsApp')),
+  CONSTRAINT ck_message_out_language CHECK (language IN ('ta','en','both')),
+  CONSTRAINT ck_message_out_params_json_json CHECK (params_json IS NULL OR json_valid(params_json)),
+  CONSTRAINT ck_message_out_status CHECK (status IN ('Queued','Sent','Failed','Skipped')),
+  CONSTRAINT fk_message_out_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_message_out_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_message_out_to_retailer_id FOREIGN KEY (tenant_id, to_retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_message_out_to_user_id FOREIGN KEY (tenant_id, to_user_id) REFERENCES app_user (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_message_out_1 ON message_out (tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX ix_message_out_2 ON message_out (tenant_id, status, next_attempt_at);
+CREATE INDEX ix_message_out_3 ON message_out (tenant_id, created_at);
+CREATE INDEX ix_message_out_fk_to_retailer_id ON message_out (tenant_id, to_retailer_id);
+CREATE INDEX ix_message_out_fk_to_user_id ON message_out (tenant_id, to_user_id);
+
 -- A cheque: received, deposited, cleared or bounced
 CREATE TABLE cheque_detail (
   id TEXT NOT NULL PRIMARY KEY,

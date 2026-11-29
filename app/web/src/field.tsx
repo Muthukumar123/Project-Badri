@@ -1,3 +1,4 @@
+import { ContactForm } from "./messages";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
@@ -96,6 +97,7 @@ export function Shop({ me, id }: { me: Me; id: string }) {
         {can("receipt.create") && <button className="btn wait big" onClick={() => setRet(ret ? null : { amount: "", reason: "Return" })}><PackageMinus size={40} aria-hidden />{t("returned")}</button>}
         <button className="btn ghost big" onClick={closeShop}><Store size={40} aria-hidden />{t("closed")}</button>
       </div>
+      {can("receipt.create") && <details className="card"><summary><b>{t("receiptsToShop")}</b></summary><ContactForm path={`/api/contacts/retailer/${id}`} shop /></details>}
       {sent && <div className="okbox" role="status">{t("requestSent")}</div>}
       {ret && <div className="card">
         <h2>{t("returned")}</h2>

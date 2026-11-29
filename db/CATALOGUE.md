@@ -698,6 +698,44 @@ A pay link sent to a shop for one amount. The shop pays by UPI straight into the
 | note | text(200) | optional |
 | _unique_ | token_hash | |
 
+### `contact_pref`
+How to reach one shop or one staff member: email address, language, and whether they agreed to email or WhatsApp
+
+| Column | Type | Notes |
+|---|---|---|
+| retailer_id | → retailer | optional |
+| user_id | → app_user | optional |
+| email | text(200) | optional |
+| language | ta / en / both | default 'both' |
+| email_on | bool | default 1 |
+| whatsapp_on | bool | default 0 |
+| _check_ | retailer_id IS NOT NULL OR user_id IS NOT NULL | |
+| _uniqueif_ | tenant_id, retailer_id | retailer_id IS NOT NULL | |
+| _uniqueif_ | tenant_id, user_id | user_id IS NOT NULL | |
+
+### `message_out`
+Every confirmation we try to send by email or WhatsApp, and what happened to it
+
+| Column | Type | Notes |
+|---|---|---|
+| to_retailer_id | → retailer | optional |
+| to_user_id | → app_user | optional |
+| channel | Email / WhatsApp |  |
+| to_address | text(200) |  |
+| template_code | text(40) |  |
+| language | ta / en / both |  |
+| subject | text(200) | optional |
+| body | text(1500) |  |
+| params_json | json | optional |
+| status | Queued / Sent / Failed / Skipped | default 'Queued' |
+| attempts | int | default 0 |
+| next_attempt_at | ts | optional |
+| last_error | text(300) | optional |
+| sent_at | ts | optional |
+| provider_ref | text(100) | optional |
+| dedupe_key | text(160) | optional |
+| _uniqueif_ | tenant_id, dedupe_key | dedupe_key IS NOT NULL | |
+
 ### `cheque_detail`
 A cheque: received, deposited, cleared or bounced
 

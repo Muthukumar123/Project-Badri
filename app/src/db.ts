@@ -25,7 +25,7 @@ export function openDb(file: string): Db {
 }
 
 /** Tables added after the first release. A database created earlier gets them on start-up; nothing existing is touched. */
-const ADDED_TABLES = ["payment_request"];
+const ADDED_TABLES = ["payment_request", "contact_pref", "message_out"];
 export function migrate(db: Db) {
   const sql = readFileSync(schemaPath(), "utf8");
   for (const t of ADDED_TABLES) {

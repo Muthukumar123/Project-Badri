@@ -1,5 +1,6 @@
 import { buildApp } from "./app.js";
 import { openDb } from "./db.js";
+import { startOutboxTimer } from "./notify.js";
 import { provisionTenant } from "./tenant.js";
 import { weakPin } from "./security.js";
 import { randomBytes } from "node:crypto";
@@ -29,6 +30,7 @@ if (bb && bp && bo && bpin) {
     if (created) console.log("Bootstrap: first business created");
   }
 }
+startOutboxTimer(db);
 const here = dirname(fileURLToPath(import.meta.url));
 const app = await buildApp({ db, secret, production, webRoot: process.env.WEB_ROOT ?? join(here, "../public") });
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: "0.0.0.0" });

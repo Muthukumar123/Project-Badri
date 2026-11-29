@@ -6,6 +6,7 @@ import { fiscalYear, nowIso, todayIST, uid, type Db } from "../db.js";
 import { ensureVisit } from "../ledger.js";
 import { assertRetailerInScope } from "../scope.js";
 import { qrSvg, upiUri, VPA_RE } from "../upi.js";
+import { inr, notify, shopName } from "../notify.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const utrIn = z.string().regex(/^[A-Za-z0-9]{6,30}$/, "UTR is 6 to 30 letters or digits");
@@ -90,7 +91,7 @@ export function upiRoutes(app: FastifyInstance, db: Db) {
     const d = todayIST();
     const r = db.prepare("SELECT id, beat_id FROM retailer WHERE id=? AND tenant_id=?").get(p.retailer_id, p.tenant_id) as any;
     try {
-      return db.transaction(() => {
+      const done = db.transaction(() => {
         const visitId = ensureVisit(c, r.id, d, r.beat_id);
         const rid = uid(), no = nextNumber(c, "RECEIPT", fiscalYear(d), "RCT");
         db.prepare(`INSERT INTO receipt (id, tenant_id, receipt_no, retailer_id, collected_by, beat_id, visit_id, business_date, captured_at, amount_paise, mode, source, client_op_id, note)
@@ -99,8 +100,10 @@ export function upiRoutes(app: FastifyInstance, db: Db) {
         db.prepare("INSERT INTO upi_detail (id, tenant_id, receipt_id, utr, paid_to_account_id) VALUES (?,?,?,?,?)").run(uid(), p.tenant_id, rid, b.utr, p.bank_account_id);
         db.prepare("UPDATE payment_request SET status='Claimed', claimed_utr=?, claimed_at=?, receipt_id=? WHERE id=?").run(b.utr, nowIso(), rid, p.id);
         audit(c, "payment_request.claimed", "payment_request", p.id, null, { receipt_no: no, amount_paise: p.amount_paise });
-        return { ok: true, receipt_no: no };
+        return { ok: true, receipt_no: no, receipt_id: rid };
       })();
+      notify(db, p.tenant_id, "upi_to_verify", done.receipt_id, { shop: shopName(db, p.tenant_id, r.id), amount: inr(p.amount_paise), utr: b.utr }, { owners: true });
+      return { ok: true, receipt_no: done.receipt_no };
     } catch (e: any) {
       if (e.code === "SQLITE_CONSTRAINT_UNIQUE" && /utr/i.test(String(e.message))) throw conflict("duplicate_utr", "This UTR number is already recorded");
       throw e;

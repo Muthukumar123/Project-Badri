@@ -4,6 +4,7 @@ import { api, ApiErr, fmtDate, rupees, type Me } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading } from "./ui";
 import { go } from "./field";
+import { MessagesCard } from "./messages";
 
 const msg = (e: unknown) => (e instanceof ApiErr ? e.message : "Error");
 
@@ -120,7 +121,7 @@ export function Staff({ me }: { me: Me }) {
   return (
     <div className="page"><Err msg={err} />
       {shown && <div className="okbox"><div>{t("tempPin")}</div><div className="num" style={{ fontSize: 30 }}>{shown}</div></div>}
-      <UpiCard /><ImportCard />
+      <UpiCard /><MessagesCard /><ImportCard />
       <div className="card"><h2><UserPlus aria-hidden size={22} /> {t("addStaff")}</h2>
         <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="f">{t("phone")}<input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "") })} /></label>

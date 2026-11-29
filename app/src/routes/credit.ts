@@ -3,6 +3,7 @@ import { z } from "zod";
 import { audit, bad, conflict, ctxOf, forbidden, need, nextNumber, notFound } from "../core.js";
 import { fiscalYear, nowIso, todayIST, uid } from "../db.js";
 import { assertRetailerInScope } from "../scope.js";
+import { inr, notify, shopName, userName } from "../notify.js";
 
 const REASONS = ["Return", "PriceDifference", "Damage", "Scheme", "Other"] as const;
 
@@ -22,6 +23,7 @@ export function creditRoutes(app: FastifyInstance) {
       c.db.prepare("INSERT INTO credit_note (id, tenant_id, credit_note_no, retailer_id, invoice_id, reason, amount_paise, status, created_by) VALUES (?,?,?,?,?,?,?, 'Draft', ?)").run(id, c.tenantId, no, r.id, b.invoice_id ?? null, b.reason, b.amount_paise, c.userId);
       audit(c, "credit_note.requested", "credit_note", id, null, { no, retailer_id: r.id, amount_paise: b.amount_paise, reason: b.reason }, b.note);
     })();
+    notify(c.db, c.tenantId, "credit_note_waiting", id, { shop: shopName(c.db, c.tenantId, r.id), amount: inr(b.amount_paise), staff: userName(c.db, c.tenantId, c.userId), reason: b.reason }, { owners: true });
     reply.status(201); return { id };
   });
 
@@ -49,6 +51,7 @@ export function creditRoutes(app: FastifyInstance) {
       c.db.prepare("UPDATE credit_note SET status='Applied', approved_by=? WHERE id=?").run(c.userId, id);
       audit(c, "credit_note.approved", "credit_note", id, { status: "Draft" }, { status: "Applied", amount_paise: n.amount_paise });
     })();
+    if (b.decision === "Approve") notify(c.db, c.tenantId, "credit_note_applied", id, { shop: shopName(c.db, c.tenantId, n.retailer_id), no: n.credit_note_no, amount: inr(n.amount_paise) }, { retailerId: n.retailer_id });
     return { status: b.decision === "Approve" ? "Applied" : "Cancelled" };
   });
 }

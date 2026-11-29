@@ -17,6 +17,7 @@ import { dueRoutes } from "./routes/dues.js";
 import { upiRoutes } from "./routes/upi.js";
 import { creditRoutes } from "./routes/credit.js";
 import { importRoutes } from "./routes/import.js";
+import { messageRoutes } from "./routes/messages.js";
 
 export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string }
 
@@ -65,6 +66,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   upiRoutes(app, o.db);
   creditRoutes(app);
   importRoutes(app);
+  messageRoutes(app);
 
   if (o.webRoot && existsSync(o.webRoot)) {
     await app.register(fastifyStatic, { root: o.webRoot, wildcard: false });

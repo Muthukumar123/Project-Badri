@@ -21,7 +21,7 @@ export function paiseFromText(t: string): number | null {
 }
 const searchText = (r: { code: string; name: string; name_ta?: string | null; phone?: string | null; village?: string | null }) => [r.code, r.name, r.name_ta, r.phone, r.village].filter(Boolean).join(" ").toLowerCase();
 
-/** Day-one load: shops and what each one already owes. Columns: name, name_ta, phone, village, beat, opening_balance (rupees). */
+/** Day-one load: shops and what each one already owes. Columns: name, name_ta, phone, village, beat, opening_balance (rupees), and optional email and whatsapp_ok (yes if the shop agreed to WhatsApp messages). */
 export function importRoutes(app: FastifyInstance) {
   app.post("/api/import/retailers", async (req) => {
     const c = ctxOf(req); need(c, "settings.manage");
@@ -46,8 +46,11 @@ export function importRoutes(app: FastifyInstance) {
       if (beatText && !beat) return fail(`Route "${beatText}" does not exist. Add it first`);
       const balText = col(row, "opening_balance"); const bal = balText ? paiseFromText(balText) : 0;
       if (bal === null) return fail("Opening balance is not an amount in rupees");
+      const email = col(row, "email"); if (email && !/^[^\s@]{1,64}@[^\s@]{1,150}\.[^\s@]{2,}$/.test(email)) return fail("Email address does not look right");
+      const wok = /^(y|yes|true|1|ஆம்)$/i.test(col(row, "whatsapp_ok"));
+      if (wok && !phone) return fail("WhatsApp needs the shop's phone number");
       have.add(key); seq++;
-      good.push({ code: `S${String(seq).padStart(4, "0")}`, name, name_ta: col(row, "name_ta") || null, phone: phone || null, village: col(row, "village") || null, beat_id: beat ?? null, bal });
+      good.push({ code: `S${String(seq).padStart(4, "0")}`, name, name_ta: col(row, "name_ta") || null, phone: phone || null, village: col(row, "village") || null, beat_id: beat ?? null, bal, email: email || null, wok });
       results.push({ line, name, status: "ok", opening_paise: bal ?? 0 });
     });
     const summary = { to_add: good.length, skipped: results.filter((r) => r.status === "skipped").length, errors: results.filter((r) => r.status === "error").length, opening_total_paise: good.reduce((s, g) => s + g.bal, 0) };
@@ -56,6 +59,7 @@ export function importRoutes(app: FastifyInstance) {
       for (const g of good) {
         const id = uid();
         c.db.prepare("INSERT INTO retailer (id, tenant_id, code, name, name_ta, phone, whatsapp_phone, village, beat_id, search_text) VALUES (?,?,?,?,?,?,?,?,?,?)").run(id, c.tenantId, g.code, g.name, g.name_ta, g.phone, g.phone, g.village, g.beat_id, searchText(g));
+        if (g.email || g.wok) c.db.prepare("INSERT INTO contact_pref (id, tenant_id, retailer_id, email, language, email_on, whatsapp_on) VALUES (?,?,?,?, 'both', ?, ?)").run(uid(), c.tenantId, id, g.email, g.email ? 1 : 0, g.wok ? 1 : 0);
         if (g.bal > 0) c.db.prepare("INSERT INTO ar_entry (id, tenant_id, retailer_id, entry_date, entry_type, amount_paise, source_type, source_id, posting_key, posted_by, posted_at, note) VALUES (?,?,?,?, 'OpeningBalance', ?, 'import', ?, ?, ?, ?, 'Opening balance')").run(uid(), c.tenantId, id, todayIST(), g.bal, id, `open:${id}`, c.userId, nowIso());
       }
       audit(c, "import.retailers", "retailer", null, null, summary);

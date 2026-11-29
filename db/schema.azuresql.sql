@@ -1125,6 +1125,69 @@ CREATE INDEX ix_payment_request_fk_bank_account_id ON payment_request (tenant_id
 CREATE INDEX ix_payment_request_fk_receipt_id ON payment_request (tenant_id, receipt_id);
 CREATE INDEX ix_payment_request_fk_created_by ON payment_request (tenant_id, created_by);
 
+-- How to reach one shop or one staff member: email address, language, and whether they agreed to email or WhatsApp
+CREATE TABLE contact_pref (
+  id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_contact_pref_id DEFAULT NEWSEQUENTIALID(),
+  tenant_id UNIQUEIDENTIFIER NOT NULL,
+  retailer_id UNIQUEIDENTIFIER NULL,
+  user_id UNIQUEIDENTIFIER NULL,
+  email NVARCHAR(200) NULL,
+  language NVARCHAR(8) NOT NULL CONSTRAINT df_contact_pref_language DEFAULT 'both',
+  email_on BIT NOT NULL CONSTRAINT df_contact_pref_email_on DEFAULT 1,
+  whatsapp_on BIT NOT NULL CONSTRAINT df_contact_pref_whatsapp_on DEFAULT 0,
+  created_at DATETIME2(3) NOT NULL CONSTRAINT df_contact_pref_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT pk_contact_pref PRIMARY KEY (id),
+  CONSTRAINT ck_contact_pref_language CHECK (language IN ('ta','en','both')),
+  CONSTRAINT ck_contact_pref_email_on CHECK (email_on IN (0,1)),
+  CONSTRAINT ck_contact_pref_whatsapp_on CHECK (whatsapp_on IN (0,1)),
+  CONSTRAINT fk_contact_pref_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_contact_pref_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_contact_pref_retailer_id FOREIGN KEY (tenant_id, retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_contact_pref_user_id FOREIGN KEY (tenant_id, user_id) REFERENCES app_user (tenant_id, id),
+  CONSTRAINT ck_contact_pref_1 CHECK (retailer_id IS NOT NULL OR user_id IS NOT NULL)
+);
+CREATE UNIQUE INDEX uq_contact_pref_2 ON contact_pref (tenant_id, retailer_id) WHERE retailer_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_contact_pref_3 ON contact_pref (tenant_id, user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX ix_contact_pref_fk_retailer_id ON contact_pref (tenant_id, retailer_id);
+CREATE INDEX ix_contact_pref_fk_user_id ON contact_pref (tenant_id, user_id);
+
+-- Every confirmation we try to send by email or WhatsApp, and what happened to it
+CREATE TABLE message_out (
+  id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_message_out_id DEFAULT NEWSEQUENTIALID(),
+  tenant_id UNIQUEIDENTIFIER NOT NULL,
+  to_retailer_id UNIQUEIDENTIFIER NULL,
+  to_user_id UNIQUEIDENTIFIER NULL,
+  channel NVARCHAR(12) NOT NULL,
+  to_address NVARCHAR(200) NOT NULL,
+  template_code NVARCHAR(40) NOT NULL,
+  language NVARCHAR(8) NOT NULL,
+  subject NVARCHAR(200) NULL,
+  body NVARCHAR(1500) NOT NULL,
+  params_json NVARCHAR(MAX) NULL,
+  status NVARCHAR(11) NOT NULL CONSTRAINT df_message_out_status DEFAULT 'Queued',
+  attempts INT NOT NULL CONSTRAINT df_message_out_attempts DEFAULT 0,
+  next_attempt_at DATETIME2(3) NULL,
+  last_error NVARCHAR(300) NULL,
+  sent_at DATETIME2(3) NULL,
+  provider_ref NVARCHAR(100) NULL,
+  dedupe_key NVARCHAR(160) NULL,
+  created_at DATETIME2(3) NOT NULL CONSTRAINT df_message_out_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT pk_message_out PRIMARY KEY (id),
+  CONSTRAINT ck_message_out_channel CHECK (channel IN ('Email','WhatsApp')),
+  CONSTRAINT ck_message_out_language CHECK (language IN ('ta','en','both')),
+  CONSTRAINT ck_message_out_params_json_json CHECK (params_json IS NULL OR ISJSON(params_json) = 1),
+  CONSTRAINT ck_message_out_status CHECK (status IN ('Queued','Sent','Failed','Skipped')),
+  CONSTRAINT fk_message_out_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_message_out_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_message_out_to_retailer_id FOREIGN KEY (tenant_id, to_retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_message_out_to_user_id FOREIGN KEY (tenant_id, to_user_id) REFERENCES app_user (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_message_out_1 ON message_out (tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX ix_message_out_2 ON message_out (tenant_id, status, next_attempt_at);
+CREATE INDEX ix_message_out_3 ON message_out (tenant_id, created_at);
+CREATE INDEX ix_message_out_fk_to_retailer_id ON message_out (tenant_id, to_retailer_id);
+CREATE INDEX ix_message_out_fk_to_user_id ON message_out (tenant_id, to_user_id);
+
 -- A cheque: received, deposited, cleared or bounced
 CREATE TABLE cheque_detail (
   id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_cheque_detail_id DEFAULT NEWSEQUENTIALID(),

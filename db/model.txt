@@ -515,6 +515,38 @@ table payment_request "A pay link sent to a shop for one amount. The shop pays b
   note text(200) null
   unique(token_hash)
 
+table contact_pref "How to reach one shop or one staff member: email address, language, and whether they agreed to email or WhatsApp"
+  retailer_id ref(retailer) null
+  user_id ref(app_user) null
+  email text(200) null
+  language enum(ta|en|both) default='both'
+  email_on bool default=1
+  whatsapp_on bool default=0
+  check(retailer_id IS NOT NULL OR user_id IS NOT NULL)
+  uniqueif(tenant_id, retailer_id | retailer_id IS NOT NULL)
+  uniqueif(tenant_id, user_id | user_id IS NOT NULL)
+
+table message_out "Every confirmation we try to send by email or WhatsApp, and what happened to it"
+  to_retailer_id ref(retailer) null
+  to_user_id ref(app_user) null
+  channel enum(Email|WhatsApp)
+  to_address text(200)
+  template_code text(40)
+  language enum(ta|en|both)
+  subject text(200) null
+  body text(1500)
+  params_json json null
+  status enum(Queued|Sent|Failed|Skipped) default='Queued'
+  attempts int default=0
+  next_attempt_at ts null
+  last_error text(300) null
+  sent_at ts null
+  provider_ref text(100) null
+  dedupe_key text(160) null
+  uniqueif(tenant_id, dedupe_key | dedupe_key IS NOT NULL)
+  index(tenant_id, status, next_attempt_at)
+  index(tenant_id, created_at)
+
 table cheque_detail "A cheque: received, deposited, cleared or bounced"
   receipt_id ref(receipt)
   cheque_no text(12)

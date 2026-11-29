@@ -4,6 +4,7 @@ import { ApiError, audit, bad, can, conflict, ctxOf, need, nextNumber, notFound,
 import { addDays, fiscalYear, nowIso, todayIST, uid } from "../db.js";
 import { assertRetailerInScope, beatScope, inClause } from "../scope.js";
 import { clearReceipt, ensureVisit, reverseReceipt } from "../ledger.js";
+import { inr, notify, shopBalance, shopName, userName } from "../notify.js";
 
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
 
@@ -85,6 +86,7 @@ export function moneyRoutes(app: FastifyInstance) {
       const warn = full.credit_limit_paise > 0 && bal > full.credit_limit_paise ? { credit_limit_paise: full.credit_limit_paise, balance_after_paise: bal } : undefined;
       return { status: 201, body: { id, bill_no: billNo, total_paise: total, taxable_paise: taxable, tax_paise: tax, round_off_paise: round, visit_id: visitId, balance_after_paise: bal, credit_warning: warn } };
     });
+    if (!out.replay && out.status === 201) { const x = out.body as any; notify(c.db, c.tenantId, "bill_created", x.id, { shop: shopName(c.db, c.tenantId, b.retailer_id), bill_no: x.bill_no, date: b.bill_date ?? todayIST(), total: inr(x.total_paise), balance: inr(x.balance_after_paise) }, { retailerId: b.retailer_id }); }
     reply.status(out.status); return out.body;
   });
 
@@ -163,7 +165,12 @@ export function moneyRoutes(app: FastifyInstance) {
       audit(c, "receipt.captured", "receipt", id, null, { receipt_no: no, retailer_id: r.id, amount_paise: b.amount_paise, mode: b.mode });
       return { id, receipt_no: no, status: "Captured", visit_id: visitId, replay: false };
     });
-    try { const out = result(); reply.status(201); return out; }
+    try {
+      const out = result(); reply.status(201);
+      // The shop hears about cash and cheques at once. UPI and bank money is announced when the owner confirms it.
+      if (!out.replay && (b.mode === "Cash" || b.mode === "Cheque")) notify(c.db, c.tenantId, "payment_received", out.id, { shop: shopName(c.db, c.tenantId, r.id), amount: inr(b.amount_paise), staff: userName(c.db, c.tenantId, c.userId), receipt_no: out.receipt_no }, { retailerId: r.id });
+      return out;
+    }
     catch (e: any) { if (e.code === "SQLITE_CONSTRAINT_UNIQUE" && /utr/i.test(String(e.message))) throw conflict("duplicate_utr", "This UTR number is already recorded"); throw e; }
   });
 
@@ -197,6 +204,10 @@ export function moneyRoutes(app: FastifyInstance) {
       audit(c, "receipt.verified", "receipt", id, { status: "Captured" }, { status: "Cleared" });
       return { status: "Cleared" };
     })();
+    if (out.status === "Cleared") {
+      const p = c.db.prepare("SELECT retailer_id, amount_paise, receipt_no FROM receipt WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
+      notify(c.db, c.tenantId, "payment_confirmed", id, { shop: shopName(c.db, c.tenantId, p.retailer_id), amount: inr(p.amount_paise), receipt_no: p.receipt_no, balance: shopBalance(c.db, c.tenantId, p.retailer_id) }, { retailerId: p.retailer_id });
+    }
     return out;
   });
 

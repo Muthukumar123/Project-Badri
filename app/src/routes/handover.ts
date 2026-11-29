@@ -3,6 +3,7 @@ import { z } from "zod";
 import { audit, bad, can, conflict, ctxOf, forbidden, need, nextNumber, notFound, policy, type Ctx } from "../core.js";
 import { fiscalYear, nowIso, todayIST, uid } from "../db.js";
 import { clearReceipt } from "../ledger.js";
+import { inr, notify, userName } from "../notify.js";
 
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
 const DENOMS = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1] as const;
@@ -49,7 +50,9 @@ export function handoverRoutes(app: FastifyInstance) {
       }
       audit(c, "handover.submitted", "cash_handover", id, null, { no, expected_paise: expected, counted_paise: notes + b.coins_paise, unexplained_paise: unexplained });
     })();
-    reply.status(201); return { id, ...summary(c, id) };
+    const sm = summary(c, id), off0 = sm.unexplained_paise as number;
+    notify(c.db, c.tenantId, off0 === 0 ? "handover_waiting" : "handover_waiting_off", id, { staff: userName(c.db, c.tenantId, c.userId), amount: inr(sm.counted_paise as number), date: b.business_date, diff: inr(Math.abs(off0)) }, { owners: true });
+    reply.status(201); return { id, ...sm };
   });
 
   app.get("/api/handovers", async (req) => {
@@ -131,6 +134,7 @@ export function handoverRoutes(app: FastifyInstance) {
       }
       audit(c, `handover.${b.decision.toLowerCase()}`, "cash_handover", id, { status: "Submitted" }, { unexplained_paise: off, shortage: b.shortage_decision }, b.review_note);
     })();
+    notify(c.db, c.tenantId, b.decision === "Approve" ? "handover_approved" : b.decision === "Reject" ? "handover_rejected" : "handover_recount", id, { date: h.business_date, amount: inr(s.counted_paise as number), note: b.review_note ?? "-" }, { userIds: [h.salesman_id] });
     return summary(c, id);
   });
 
