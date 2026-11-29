@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Badri.TradeFlow;
 var builder = WebApplication.CreateBuilder(args);
@@ -49,6 +50,10 @@ FeatureEndpoints.MapPublic(app);
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.AddEndpointFilter(async(ctx,next)=>{
+    var request = ctx.HttpContext.Request;
+    if (request.Method is not ("GET" or "HEAD" or "OPTIONS") &&
+        request.Headers["X-Requested-With"] != "BadriPortal")
+        return Results.BadRequest(new { error = "Use the portal to make changes." });
     var claims = ctx.HttpContext.User;
     if (!Guid.TryParse(claims.FindFirstValue("tenant_id"),out Guid tenant) ||
         string.IsNullOrWhiteSpace(claims.Identity?.Name) ||
