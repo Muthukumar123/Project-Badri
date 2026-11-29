@@ -16,7 +16,7 @@ export const api = {
 // Money is always whole paise inside the app. On screen it is rupees and paise: ₹1,23,456.50 (Indian digit grouping, always 2 decimals).
 const inr = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const rupeesShort = (paise: number) => inr.format(Math.round(paise) / 100);
-export const rupees = (paise: number) => "₹" + rupeesShort(paise);
+export const rupees = (paise: number) => (paise < 0 ? "-₹" + rupeesShort(-paise) : "₹" + rupeesShort(paise));
 /** "1234.5" -> 123450 paise. Pure string maths, no floating point. Returns 0 for empty or invalid text. */
 export const toPaise = (text: string) => {
   const m = /^(\d*)(?:\.(\d{0,2}))?$/.exec(text.trim()); if (!m) return 0;
