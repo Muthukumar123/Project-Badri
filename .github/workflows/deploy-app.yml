@@ -1,0 +1,25 @@
+name: Deploy TradeFlow app
+on:
+  push: { branches: [main], paths: ["app/**", "db/**"] }
+  workflow_dispatch: {}
+permissions: { contents: read }
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "app/package-lock.json" }
+      - run: npm ci
+      - run: python3 ../db/generate.py && python3 ../db/test_model.py   # schema is generated, then proven by the 56 SQL checks
+        working-directory: app
+      - run: cp ../db/schema.sqlite.sql schema/schema.sqlite.sql
+      - run: npm test
+      - run: npm run build
+      - run: npm prune --omit=dev
+      - run: zip -qr ../app.zip dist public schema node_modules package.json
+      - uses: azure/login@v2
+        with: { creds: "${{ secrets.AZURE_CREDENTIALS }}" }
+      - uses: azure/webapps-deploy@v3
+        with: { app-name: "${{ vars.AZURE_APP_NAME }}", package: app.zip }

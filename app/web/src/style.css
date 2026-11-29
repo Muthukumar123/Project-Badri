@@ -1,0 +1,73 @@
+@import "@fontsource/noto-sans-tamil/400.css";
+@import "@fontsource/noto-sans-tamil/700.css";
+@import "@fontsource/noto-sans/400.css";
+@import "@fontsource/noto-sans/700.css";
+
+/* Colour system: traffic-light meaning is the same everywhere. Every text/background pair is >= 4.5:1. */
+:root {
+  --ink: #1F2937; --muted: #4B5563; --line: #D1D5DB; --bg: #F8FAFC; --card: #FFFFFF;
+  --go: #15803D;  --go-tint: #DCFCE7;       /* done, money in, safe to tap */
+  --wait: #92400E; --wait-tint: #FEF3C7;    /* waiting, not yet cleared */
+  --stop: #B91C1C; --stop-tint: #FEE2E2;    /* problem, short, overdue */
+  --orders: #1D4ED8; --delivery: #6D28D9; --stock: #0F766E; --purchase: #92400E; --brand: #C2410C;
+  --r: 14px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #root { height: 100%; }
+body { margin: 0; font-family: "Noto Sans Tamil", "Noto Sans", system-ui, sans-serif; color: var(--ink); background: var(--bg); font-size: 18px; line-height: 1.45; }
+button { font: inherit; }
+.app { max-width: 720px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
+.top { background: var(--brand); color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; }
+.top h1 { font-size: 20px; margin: 0; flex: 1; font-weight: 700; }
+.top button { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.page { padding: 14px 14px 110px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.grow { flex: 1; min-width: 0; }
+.muted { color: var(--muted); font-size: 15px; }
+h2 { font-size: 20px; margin: 4px 0; }
+.num { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+/* Bottom bar: three buttons at most, icon + word */
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
+.bar > div { display: flex; width: 100%; max-width: 720px; }
+.bar button { flex: 1; border: 0; background: none; padding: 8px 4px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.bar button.on { color: var(--brand); font-weight: 700; }
+.bar .badge { background: var(--stop); color: #fff; border-radius: 99px; font-size: 12px; padding: 0 7px; margin-left: 4px; }
+
+/* Buttons */
+.btn { border: 0; border-radius: var(--r); min-height: 56px; padding: 12px 18px; font-weight: 700; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; color: #fff; background: var(--brand); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.go { background: var(--go); } .btn.stop { background: var(--stop); } .btn.wait { background: var(--wait); } .btn.orders { background: var(--orders); } .btn.delivery { background: var(--delivery); } .btn.ghost { background: #fff; color: var(--ink); border: 2px solid var(--line); }
+.btn.block { width: 100%; }
+.big { min-height: 96px; flex-direction: column; font-size: 20px; gap: 6px; border-radius: 18px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.simple .btn { min-height: 72px; font-size: 22px; } .simple .big { min-height: 120px; font-size: 24px; } .simple body { font-size: 20px; }
+
+/* Shop card */
+.shop { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: var(--r); background: #fff; border: 2px solid var(--line); text-align: left; width: 100%; cursor: pointer; }
+.avatar { width: 64px; height: 64px; border-radius: 14px; background: var(--wait-tint); color: var(--brand); display: grid; place-items: center; font-size: 28px; font-weight: 700; flex: none; overflow: hidden; }
+.shop.done { border-color: var(--go); background: #F0FDF4; } .shop.problem { border-color: var(--stop); background: #FEF2F2; } .shop.closed { opacity: .7; }
+.shop .name { font-size: 20px; font-weight: 700; } .shop .sub { color: var(--muted); font-size: 15px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 700; }
+.pill.go { background: var(--go-tint); color: var(--go); } .pill.wait { background: var(--wait-tint); color: var(--wait); } .pill.stop { background: var(--stop-tint); color: var(--stop); }
+
+/* Number pad */
+.display { font-size: 44px; font-weight: 700; text-align: center; padding: 14px; background: #fff; border: 2px solid var(--line); border-radius: var(--r); min-height: 82px; font-variant-numeric: tabular-nums; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pad button { min-height: 68px; font-size: 28px; font-weight: 700; border-radius: 16px; border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+.pad button:active { background: var(--wait-tint); }
+.pad .del { color: var(--stop); }
+
+/* Forms */
+label.f { display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+input, select, textarea { font: inherit; border: 2px solid var(--line); border-radius: 12px; padding: 12px; min-height: 52px; background: #fff; color: var(--ink); width: 100%; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 3px solid #1D4ED8; outline-offset: 2px; }
+.err { background: var(--stop-tint); color: var(--stop); border: 1px solid var(--stop); border-radius: 12px; padding: 12px; font-weight: 700; }
+.okbox { background: var(--go-tint); color: var(--go); border: 1px solid var(--go); border-radius: 12px; padding: 12px; font-weight: 700; }
+.stepper { display: flex; align-items: center; gap: 8px; } .stepper button { width: 52px; height: 52px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font-size: 26px; font-weight: 700; cursor: pointer; } .stepper .v { min-width: 44px; text-align: center; font-size: 22px; font-weight: 700; }
+.seg { display: flex; gap: 8px; flex-wrap: wrap; } .seg button { flex: 1; min-height: 48px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font-weight: 700; cursor: pointer; padding: 6px 10px; } .seg button.on { border-color: var(--brand); background: var(--wait-tint); }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 16px; } td.r, th.r { text-align: right; }
+.stat { display: flex; flex-direction: column; } .stat b { font-size: 24px; } .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.sr { position: absolute; left: -9999px; }
+@media (min-width: 900px) { .app { max-width: 920px; } }

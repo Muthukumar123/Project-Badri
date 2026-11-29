@@ -1,0 +1,47 @@
+import type { ReactNode } from "react";
+import { Delete } from "lucide-react";
+import { useLang, setLang, useT } from "./i18n";
+
+export function Top({ title, left, right }: { title: string; left?: ReactNode; right?: ReactNode }) {
+  const [lang] = useLang();
+  return (
+    <header className="top">
+      {left}<h1>{title}</h1>
+      <button aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
+      {right}
+    </header>
+  );
+}
+
+export function Err({ msg }: { msg: string | null }) { return msg ? <div className="err" role="alert">{msg}</div> : null; }
+
+export function NumPad({ value, onChange, max = 9 }: { value: string; onChange: (v: string) => void; max?: number }) {
+  const press = (d: string) => { if (value.length < max) onChange(value === "0" ? d : value + d); };
+  return (
+    <div className="pad" role="group" aria-label="number pad">
+      {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} onClick={() => press(d)}>{d}</button>)}
+      <button className="del" aria-label="delete" onClick={() => onChange(value.slice(0, -1))}><Delete size={28} aria-hidden /></button>
+      <button onClick={() => press("0")}>0</button>
+      <button onClick={() => onChange("")} aria-label="clear">C</button>
+    </div>
+  );
+}
+
+export function Stepper({ value, onChange, step = 1, max = 100000 }: { value: number; onChange: (n: number) => void; step?: number; max?: number }) {
+  return (
+    <div className="stepper">
+      <button aria-label="less" onClick={() => onChange(Math.max(0, value - step))}>−</button>
+      <span className="v num">{value}</span>
+      <button aria-label="more" onClick={() => onChange(Math.min(max, value + step))}>+</button>
+    </div>
+  );
+}
+
+export function Loading() { const t = useT(); return <div className="card muted" role="status">{t("loading")}</div>; }
+
+export function initial(name: string) { return (name.trim()[0] ?? "?").toUpperCase(); }
+
+/** Speaks a short phrase in Tamil if the phone has a Tamil voice. Silent otherwise. */
+export function speak(text: string) {
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = "ta-IN"; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { /* no speech support */ }
+}

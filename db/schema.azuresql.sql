@@ -143,6 +143,8 @@ CREATE TABLE app_user (
   photo_key NVARCHAR(300) NULL,
   external_subject NVARCHAR(200) NULL,
   pin_hash NVARCHAR(200) NULL,
+  failed_pin_count INT NOT NULL CONSTRAINT df_app_user_failed_pin_count DEFAULT 0,
+  locked_until DATETIME2(3) NULL,
   status NVARCHAR(12) NOT NULL CONSTRAINT df_app_user_status DEFAULT 'Active',
   last_login_at DATETIME2(3) NULL,
   created_at DATETIME2(3) NOT NULL CONSTRAINT df_app_user_created DEFAULT SYSUTCDATETIME(),

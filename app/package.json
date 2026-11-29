@@ -9,9 +9,11 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && mkdir -p schema && cp ../db/schema.sqlite.sql schema/schema.sqlite.sql 2>/dev/null || true; cd web && npm ci --no-audit --no-fund && npm run build",
     "test": "tsx --test test/*.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "provision": "node dist/provision.js",
+    "seed:demo": "tsx src/seed.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

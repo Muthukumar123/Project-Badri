@@ -1,0 +1,122 @@
+import { useEffect, useState } from "react";
+import { CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound } from "lucide-react";
+import { api, ApiErr, fmtDate, rupees, type Me } from "./api";
+import { useT } from "./i18n";
+import { Err, Loading } from "./ui";
+import { go } from "./field";
+
+const msg = (e: unknown) => (e instanceof ApiErr ? e.message : "Error");
+
+// ---------------------------------------------------------------- the day, grouped by shop
+export function Day() {
+  const t = useT(); const [d, setD] = useState<any>(null); const [err, setErr] = useState<string | null>(null);
+  const [date, setDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+  useEffect(() => { setD(null); api.get<any>(`/api/day?date=${date}`).then(setD).catch((e) => setErr(msg(e))); }, [date]);
+  const sum = (f: (x: any) => boolean) => (d?.totals ?? []).filter(f).reduce((s: number, x: any) => s + x.paise, 0);
+  return (
+    <div className="page">
+      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="date" />
+      <Err msg={err} />{!d && !err && <Loading />}
+      {d && <>
+        <div className="stats">
+          <div className="card stat"><span className="muted">{t("day_total")}</span><b className="num">{rupees(sum(() => true))}</b></div>
+          <div className="card stat"><span className="muted">{t("clearedHere")}</span><b className="num" style={{ color: "var(--go)" }}>{rupees(sum((x) => x.status === "Cleared"))}</b></div>
+          <div className="card stat"><span className="muted">{t("receivedNotCleared")}</span><b className="num" style={{ color: "var(--wait)" }}>{rupees(sum((x) => ["Captured", "InHandover"].includes(x.status)))}</b></div>
+          <div className="card stat"><span className="muted">{t("shopsVisited")}</span><b className="num">{d.shops.length}</b></div>
+        </div>
+        <div className="card"><table><thead><tr><th>{t("shops")}</th><th className="r">{t("billed")}</th><th className="r">{t("collected")}</th><th className="r">{t("owes")}</th></tr></thead>
+          <tbody>{d.shops.map((s: any) => <tr key={s.visit_id}><td>{s.name_ta || s.name}</td><td className="r num">{rupees(s.billed_paise)}</td>
+            <td className="r num">{s.collected_paise ? <span className={`pill ${s.cleared_paise >= s.collected_paise ? "go" : "wait"}`}>{rupees(s.collected_paise)}</span> : "–"}</td>
+            <td className="r num" style={{ color: s.shop_balance_paise > 0 ? "var(--stop)" : undefined }}>{rupees(s.shop_balance_paise)}</td></tr>)}</tbody></table></div>
+      </>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- approvals: cash handovers and UPI
+export function Approvals() {
+  const t = useT(); const [hs, setHs] = useState<any[] | null>(null); const [upi, setUpi] = useState<any[]>([]); const [open, setOpen] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null); const [note, setNote] = useState(""); const [sd, setSd] = useState<"Open" | "WrittenOff" | "Waived">("Open");
+  const load = () => { api.get<any[]>("/api/handovers?status=Submitted").then(setHs).catch((e) => setErr(msg(e))); api.get<any[]>("/api/receipts?status=Captured&mode=Upi").then(setUpi).catch(() => setUpi([])); };
+  useEffect(load, []);
+  const show = async (id: string) => { setErr(null); setNote(""); setSd("Open"); setOpen(await api.get(`/api/handovers/${id}`)); };
+  const decide = async (decision: "Approve" | "Reject" | "Recount") => {
+    setErr(null);
+    try { await api.post(`/api/handovers/${open.id}/decide`, { decision, review_note: note || undefined, shortage_decision: decision === "Approve" && open.summary.unexplained_paise !== 0 ? sd : undefined }); setOpen(null); load(); }
+    catch (e) { setErr(msg(e)); }
+  };
+  const verify = async (id: string, result: "Verified" | "Failed") => { try { await api.post(`/api/receipts/${id}/verify`, { result, reason: result === "Failed" ? "Not found in bank" : undefined }); load(); } catch (e) { setErr(msg(e)); } };
+  if (open) {
+    const off = open.summary.unexplained_paise as number;
+    return (
+      <div className="page">
+        <button className="btn ghost" onClick={() => setOpen(null)}>{t("back")}</button><Err msg={err} />
+        <div className="card"><h2>{open.handover_no} · {fmtDate(open.business_date)}</h2>
+          <div className="row"><span className="grow">{t("expected")}</span><span className="num">{rupees(open.summary.expected_paise)}</span></div>
+          <div className="row"><span className="grow">{t("counted")}</span><span className="num">{rupees(open.summary.counted_paise)}</span></div>
+          <div className="row"><span className="grow">{t("difference")}</span><span className={`pill ${off === 0 ? "go" : "stop"}`}>{off === 0 ? t("match") : `${off < 0 ? t("short") : t("extra")} ${rupees(Math.abs(off))}`}</span></div>
+          {open.reason && <div className="muted">“{open.reason}”</div>}</div>
+        <div className="card">{open.receipts.map((r: any) => <div key={r.id} className="row"><span className="grow">{r.retailer_name_ta || r.retailer_name}</span><span className="num">{rupees(r.amount_paise)}</span></div>)}</div>
+        {off !== 0 && <div className="seg">{([["Open", t("recoverLater")], ["WrittenOff", t("writeOff")], ["Waived", t("waive")]] as const).map(([k, l]) => <button key={k} className={sd === k ? "on" : ""} onClick={() => setSd(k)}>{l}</button>)}</div>}
+        <label className="f">{t("note")}<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <div className="grid2"><button className="btn go big" onClick={() => decide("Approve")}><CheckCircle2 size={34} aria-hidden />{t("approve")}</button>
+          <button className="btn wait big" disabled={!note} onClick={() => decide("Recount")}><RotateCcw size={34} aria-hidden />{t("recount")}</button></div>
+        <button className="btn stop block" disabled={!note} onClick={() => decide("Reject")}><XCircle aria-hidden />{t("reject")}</button>
+        {!note && <div className="muted">{t("needNote")}</div>}
+      </div>
+    );
+  }
+  return (
+    <div className="page"><Err msg={err} />{!hs && <Loading />}
+      <h2>{t("handoverWaiting")}</h2>
+      {hs && !hs.length && <div className="card muted">{t("nothingPending")}</div>}
+      {hs?.map((h) => <button key={h.handover_id} className="shop" onClick={() => show(h.handover_id)}><div className="grow"><div className="name">{h.salesman_name}</div><div className="sub">{h.handover_no} · {fmtDate(h.business_date)}</div></div>
+        <div style={{ textAlign: "right" }}><div className="num">{rupees(h.counted_paise)}</div>{h.unexplained_paise !== 0 && <span className="pill stop">{rupees(Math.abs(h.unexplained_paise))}</span>}</div></button>)}
+      <h2>{t("pendingUpi")}</h2>
+      {!upi.length && <div className="card muted">{t("nothingPending")}</div>}
+      {upi.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.retailer_name_ta || u.retailer_name}</b><div className="muted">{u.collected_by_name} · {u.business_date}</div></div><span className="num">{rupees(u.amount_paise)}</span>
+        <button className="btn go" aria-label={t("verify")} onClick={() => verify(u.id, "Verified")}><CheckCircle2 aria-hidden /></button><button className="btn stop" aria-label={t("fail")} onClick={() => verify(u.id, "Failed")}><XCircle aria-hidden /></button></div>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- dues
+export function Dues() {
+  const t = useT(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null); const [q, setQ] = useState("");
+  useEffect(() => { api.get<any[]>("/api/dues").then(setRows).catch((e) => setErr(msg(e))); }, []);
+  const shown = (rows ?? []).filter((r) => !q || (r.name + (r.name_ta ?? "") + (r.village ?? "")).toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div className="page"><input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} /><Err msg={err} />{!rows && !err && <Loading />}
+      {shown.map((r) => <button key={r.retailer_id} className="shop" onClick={() => go(`#/shop/${r.retailer_id}`)}><div className="grow"><div className="name">{r.name_ta || r.name}</div><div className="sub">{r.village}</div></div>
+        <div style={{ textAlign: "right" }}><div className="num" style={{ color: "var(--stop)" }}>{rupees(r.balance_paise)}</div>{r.pending_paise > 0 && <span className="pill wait">{rupees(r.pending_paise)}</span>}</div></button>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- staff (owner)
+const ROLE_OPTIONS = ["Salesman", "Delivery", "Packer", "Warehouse", "Purchase", "Accounts", "Cashier", "Manager", "Supervisor", "Auditor"] as const;
+export function Staff({ me }: { me: Me }) {
+  const t = useT(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null); const [shown, setShown] = useState<string | null>(null);
+  const [f, setF] = useState({ phone: "", name: "", role: "Salesman" });
+  const load = () => api.get<any[]>("/api/users").then(setRows).catch((e) => setErr(msg(e)));
+  useEffect(() => { load(); }, []);
+  const roleLabel = (r: string) => t(("role" + r) as any);
+  const add = async () => { setErr(null); try { const r = await api.post<{ temporary_pin: string }>("/api/users", { phone: f.phone, display_name: f.name, roles: [f.role] }); setShown(`${f.name}: ${r.temporary_pin}`); setF({ phone: "", name: "", role: "Salesman" }); load(); } catch (e) { setErr(msg(e)); } };
+  const reset = async (id: string, name: string) => { try { const r = await api.post<{ temporary_pin: string }>(`/api/users/${id}/reset-pin`); setShown(`${name}: ${r.temporary_pin}`); } catch (e) { setErr(msg(e)); } };
+  const toggle = async (u: any) => { try { await api.patch(`/api/users/${u.id}`, { status: u.status === "Active" ? "Disabled" : "Active" }); load(); } catch (e) { setErr(msg(e)); } };
+  return (
+    <div className="page"><Err msg={err} />
+      {shown && <div className="okbox"><div>{t("tempPin")}</div><div className="num" style={{ fontSize: 30 }}>{shown}</div></div>}
+      <div className="card"><h2><UserPlus aria-hidden size={22} /> {t("addStaff")}</h2>
+        <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label className="f">{t("phone")}<input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "") })} /></label>
+        <label className="f">{t("role")}<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{ROLE_OPTIONS.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}</select></label>
+        <button className="btn go block" style={{ marginTop: 10 }} disabled={f.phone.length !== 10 || !f.name} onClick={add}>{t("save")}</button></div>
+      {!rows && <Loading />}
+      {rows?.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.display_name}</b><div className="muted">{u.login_phone} · {u.roles.map(roleLabel).join(", ")}</div></div>
+        {u.status === "Disabled" && <span className="pill stop">{t("disable")}</span>}
+        <button className="btn ghost" aria-label={t("resetPin")} onClick={() => reset(u.id, u.display_name)}><KeyRound aria-hidden /></button>
+        {u.id !== me.user.id && <button className="btn ghost" onClick={() => toggle(u)}>{u.status === "Active" ? t("disable") : t("enable")}</button>}</div>)}
+    </div>
+  );
+}

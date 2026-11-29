@@ -137,6 +137,8 @@ CREATE TABLE app_user (
   photo_key TEXT NULL,
   external_subject TEXT NULL,
   pin_hash TEXT NULL,
+  failed_pin_count INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT NULL,
   status TEXT NOT NULL DEFAULT 'Active',
   last_login_at TEXT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

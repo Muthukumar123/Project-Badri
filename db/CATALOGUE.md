@@ -117,6 +117,8 @@ A person who signs in: owner, accounts, salesman, warehouse, driver
 | photo_key | text(300) | optional |
 | external_subject | text(200) | optional |
 | pin_hash | text(200) | optional |
+| failed_pin_count | int | default 0 |
+| locked_until | ts | optional |
 | status | Active / Disabled | default 'Active' |
 | last_login_at | ts | optional |
 | _unique_ | tenant_id, login_phone | |
