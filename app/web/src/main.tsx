@@ -10,6 +10,7 @@ import { LogoMark, RouteArt } from "./Logo";
 import { Bill, Collect, Handover, Shop, Shops, go } from "./field";
 import { Approvals, Day, Dues, Staff } from "./office";
 import { PayPage } from "./pay";
+import { Site } from "./site";
 import { Deliver, OrderScreen, Pack, Receive, Stock } from "./inventory";
 
 function Login({ onDone }: { onDone: (m: Me) => void }) {
@@ -40,6 +41,7 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
           <><div className="row"><div className="grow"><div className="muted">{t("phone")}</div><b className="num">{phone}</b></div><button className="btn ghost" onClick={() => { setStage("phone"); setPin(""); }}>{t("back")}</button></div>
             <h2>{t("pin")}</h2><div className="display" aria-live="polite">{"●".repeat(pin.length) || "—"}</div><NumPad value={pin} onChange={setPin} max={8} />
             <button className="btn block" disabled={pin.length < 4 || busy} onClick={() => submit()}><LogIn aria-hidden /> {t("enter")}</button></>}
+        <a className="muted" style={{ display: "block", textAlign: "center", marginTop: 16, padding: 10 }} href="/">← {brand.name}</a>
       </div></div>
   );
 }
@@ -99,11 +101,13 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
 }
 
 function App() {
+  const isApp = location.pathname === "/app" || location.pathname.startsWith("/app/");
   const payToken = location.pathname.startsWith("/pay/") ? location.pathname.split("/")[2] : null;
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const load = useCallback(() => { api.get<Me>("/api/me").then(setMe).catch(() => setMe(null)); }, []);
-  useEffect(() => { if (!payToken) load(); }, [load, payToken]);
+  useEffect(() => { if (!payToken && isApp) load(); }, [load, payToken, isApp]);
   if (payToken) return <PayPage token={payToken} />;
+  if (!isApp) return <Site />;
   if (me === undefined) return null;
   return me ? <Shell me={me} onOut={() => { setMe(null); location.hash = ""; }} /> : <Login onDone={(m) => { setMe(m); location.hash = ""; }} />;
 }
