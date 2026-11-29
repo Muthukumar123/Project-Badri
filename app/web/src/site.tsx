@@ -4,7 +4,7 @@ import { brand } from "./brand";
 import { LogoMark } from "./Logo";
 import "./site.css";
 
-// The public website. It opens with the features; the app itself lives at /app.
+// The public website. It opens with the features; the private portal (company name, user ID, password) lives at /portal.
 // Tamil wording is a first draft and needs a native-speaker review before it is advertised.
 type L = { ta: string; en: string };
 const FEATURES: { icon: typeof Store; title: L; text: L }[] = [
@@ -32,6 +32,15 @@ const DAY: { icon: typeof Store; t: L }[] = [
   { icon: ReceiptIndianRupee, t: { ta: "உரிமையாளர் கணக்கு", en: "Owner's books" } },
 ];
 
+const ROLES: { who: L; does: L }[] = [
+  { who: { ta: "உரிமையாளர் · மேலாளர்", en: "Owner · Manager" }, does: { ta: "எல்லாவற்றையும் பார்க்கலாம். ஊழியர்களைச் சேர்த்து பணி கொடுக்கலாம். ஒப்புதல்கள்.", en: "See everything, add staff and give them roles, approve." } },
+  { who: { ta: "விற்பனையாளர்", en: "Salesman" }, does: { ta: "தன் தெருவின் கடைகள், ஆர்டர், பில், வசூல்.", en: "Shops on their own beat: orders, bills, collections." } },
+  { who: { ta: "பேக்கர் · கிடங்கு · கொள்முதல்", en: "Packer · Warehouse · Purchase" }, does: { ta: "சரக்கு வரவு, இருப்பு, பேக் செய்து பில்.", en: "Goods in, stock, packing and billing." } },
+  { who: { ta: "டெலிவரி", en: "Delivery" }, does: { ta: "டெலிவரி, குறை/சேதம், பண ஒப்படைப்பு.", en: "Deliveries, shorts and damage, cash handover." } },
+  { who: { ta: "காசாளர் · கணக்கர்", en: "Cashier · Accounts" }, does: { ta: "பணம் சரிபார்த்தல், ஒப்படைப்பு ஒப்புதல், பாக்கி.", en: "Verify payments, approve handovers, dues." } },
+  { who: { ta: "தணிக்கையாளர்", en: "Auditor" }, does: { ta: "பார்க்க மட்டும். எதையும் மாற்ற முடியாது.", en: "View only. Cannot change anything." } },
+];
+
 const NEXT: L[] = [
   { ta: "சப்ளையர் பில்லை போட்டோ எடுத்தால் தானாகப் படித்து பதிவு (மொத்த விற்பனையாளர் பில்கள் மட்டும்)", en: "Photograph a wholesale supplier bill and have it read for you" },
   { ta: "50-க்கும் மேற்பட்ட அறிக்கைகள், பங்கு வாரியான வடிப்பான்களுடன்", en: "50+ reports with filters for each role" },
@@ -41,7 +50,7 @@ const NEXT: L[] = [
 ];
 
 const COPY = {
-  features: { ta: "அம்சங்கள்", en: "Features" }, day: { ta: "ஒரு நாள்", en: "A day" }, next: { ta: "அடுத்து வருவது", en: "Coming next" }, signIn: { ta: "உள்ளே வாருங்கள்", en: "Sign in" },
+  features: { ta: "அம்சங்கள்", en: "Features" }, roles: { ta: "பணிகள்", en: "Roles" }, day: { ta: "ஒரு நாள்", en: "A day" }, next: { ta: "அடுத்து வருவது", en: "Coming next" }, signIn: { ta: "உள்ளே வாருங்கள்", en: "Sign in" },
   h1: { ta: "ஒரு விநியோகஸ்தருக்கு தேவையான எல்லாம், ஒரே இடத்தில்", en: "Everything a distributor needs, in one place" },
   sub: { ta: "சரக்கு வரவு முதல் பண ஒப்படைப்பு வரை. தமிழில், போனிலேயே, இணையத்தில்.", en: "From goods in to cash handover. In Tamil, on the phone, online." },
   seeDay: { ta: "ஒரு நாள் எப்படி ஓடுகிறது", en: "See how a day runs" },
@@ -51,18 +60,20 @@ const COPY = {
   forT: { ta: "தருமபுரி மாவட்ட விநியோகஸ்தருடன் சேர்ந்து உருவாக்கப்படுகிறது. இது இப்போது சோதனை கட்டத்தில் உள்ளது; சிறு குழுக்களாக வியாபாரிகளை இணைத்து வருகிறோம்.", en: "Being built with a distributor in Dharmapuri district. It is in a pilot stage, and we are adding traders in small groups." },
   nextH: { ta: "இன்னும் கட்டப்படுபவை", en: "Not built yet" },
   nextT: { ta: "இவை இன்னும் தயாராகவில்லை. தயாரானதும் இங்கே இருந்து நீக்கப்படும்.", en: "These are not ready yet. They leave this list as they are finished." },
-  cta: { ta: "ஏற்கனவே கணக்கு உள்ளதா?", en: "Already have an account?" }, open: { ta: "செயலியைத் திற", en: "Open the app" },
+  cta: { ta: "உங்கள் நிறுவனத்தின் பெயர், பயனர் ஐடி, கடவுச்சொல் கொண்டு உள்ளே வாருங்கள்.", en: "Sign in with your company name, user ID and password." }, open: { ta: "உள்ளே வாருங்கள்", en: "Sign in" },
+  rolesH: { ta: "ஒவ்வொருவருக்கும் தன் பணி", en: "Every person has their own role" },
+  rolesT: { ta: "நிறுவனத்தின் உரிமையாளர் ஊழியர்களைச் சேர்த்து ஒவ்வொருவருக்கும் பணி கொடுக்கிறார். உள்ளே வந்ததும் அவரவர் பணிக்கான திரைகள் மட்டுமே தெரியும்.", en: "The owner adds staff and gives each person a role. After signing in, each person sees only the screens for that role." },
   note: { ta: "முன்மாதிரி திரை. உண்மையான கணக்கு அல்ல.", en: "Example screen, not a real account." },
 };
 
 export function Site() {
   const [lang] = useLang(); const c = (k: keyof typeof COPY) => COPY[k][lang]; const l = (o: L) => o[lang];
-  const open = () => { location.href = "/app"; };
+  const open = () => { location.href = "/portal"; };
   return (
     <div className="ws">
       <header className="ws-nav"><div className="ws-wrap ws-navin">
         <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#2B3CA8" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
-        <nav aria-label="sections"><a href="#features">{c("features")}</a><a href="#day">{c("day")}</a><a href="#next">{c("next")}</a></nav>
+        <nav aria-label="sections"><a href="#features">{c("features")}</a><a href="#roles">{c("roles")}</a><a href="#day">{c("day")}</a><a href="#next">{c("next")}</a></nav>
         <button className="ws-lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
         <button className="ws-btn ws-small" onClick={open}>{c("signIn")}</button>
       </div></header>
@@ -75,10 +86,15 @@ export function Site() {
         {FEATURES.map((f) => { const I = f.icon; return <article key={f.title.en} className="ws-card"><span className="ws-ico"><I size={26} aria-hidden /></span><h3>{l(f.title)}</h3><p>{l(f.text)}</p></article>; })}
       </section>
 
-      <section id="day" className="ws-band"><div className="ws-wrap">
+      <section id="roles" className="ws-band"><div className="ws-wrap">
+        <h2>{c("rolesH")}</h2><p className="ws-lead">{c("rolesT")}</p>
+        <div className="ws-roles">{ROLES.map((r) => <div key={r.who.en} className="ws-role"><b>{l(r.who)}</b><span>{l(r.does)}</span></div>)}</div>
+      </div></section>
+
+      <section id="day" className="ws-wrap" style={{ paddingTop: 44, paddingBottom: 44 }}>
         <h2>{c("dayH")}</h2><p className="ws-lead">{c("dayT")}</p>
         <ol className="ws-day">{DAY.map((d, i) => { const I = d.icon; return <li key={i}><span className="ws-n">{i + 1}</span><I size={28} aria-hidden /><b>{l(d.t)}</b></li>; })}</ol>
-      </div></section>
+      </section>
 
       <section className="ws-wrap ws-for"><div>
         <h2><Smartphone size={26} aria-hidden /> {c("forH")}</h2><p className="ws-lead">{c("forT")}</p></div>

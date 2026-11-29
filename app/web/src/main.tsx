@@ -1,10 +1,10 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck } from "lucide-react";
+import { ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck, KeyRound } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
-import { Err, NumPad, OfflineBar, Top } from "./ui";
+import { Err, OfflineBar, Top } from "./ui";
 import { brand } from "./brand";
 import { LogoMark, RouteArt } from "./Logo";
 import { Bill, Collect, Handover, Shop, Shops, go } from "./field";
@@ -15,15 +15,14 @@ import { Deliver, OrderScreen, Pack, Receive, Stock } from "./inventory";
 
 function Login({ onDone }: { onDone: (m: Me) => void }) {
   const t = useT(); const [lang] = useLang();
-  const [phone, setPhone] = useState(localStorage.getItem("phone") ?? ""); const [pin, setPin] = useState(""); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
-  const [choose, setChoose] = useState<{ id: string; name: string }[] | null>(null); const [stage, setStage] = useState<"phone" | "pin">(phone.length === 10 ? "pin" : "phone");
-  const submit = async (tenant_id?: string) => {
-    setBusy(true); setErr(null);
+  const [company, setCompany] = useState(localStorage.getItem("company") ?? ""); const [userId, setUserId] = useState(localStorage.getItem("userId") ?? ""); const [pw, setPw] = useState("");
+  const [show, setShow] = useState(false); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
     try {
-      const r = await api.post<any>("/api/auth/login", { phone, pin, tenant_id, device_label: navigator.userAgent.slice(0, 50), platform: "Web" });
-      if (r.choose_business) { setChoose(r.choose_business); return; }
-      localStorage.setItem("phone", phone); setLang(r.user.preferred_language === "en" ? "en" : "ta"); onDone(r);
-    } catch (e) { setErr(e instanceof ApiErr ? (e.code === "locked" ? t("locked") : e.code === "bad_login" ? t("wrongLogin") : e.message) : t("saveFailed")); setPin(""); } finally { setBusy(false); }
+      const r = await api.post<any>("/api/auth/login", { company: company.trim(), user_id: userId.trim(), password: pw, device_label: navigator.userAgent.slice(0, 50), platform: "Web" });
+      localStorage.setItem("company", company.trim()); localStorage.setItem("userId", userId.trim()); setLang(r.user.preferred_language === "en" ? "en" : "ta"); onDone(r);
+    } catch (e) { setErr(e instanceof ApiErr ? (e.code === "locked" ? t("locked") : e.code === "bad_login" ? t("wrongLogin") : e.message) : t("saveFailed")); setPw(""); } finally { setBusy(false); }
   };
   return (
     <div className="app">
@@ -33,16 +32,30 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
         <div className="tag">{t("tagline")}</div>
         <RouteArt className="art" />
       </div>
-      <div className="sheet">
+      <form className="sheet" onSubmit={submit}>
         <Err msg={err} />
-        {choose ? <><h2>{t("chooseBusiness")}</h2>{choose.map((c) => <button key={c.id} className="btn orders block" onClick={() => submit(c.id)}>{c.name}</button>)}</> :
-          stage === "phone" ? <><h2>{t("phone")}</h2><div className="display">{phone || "—"}</div><NumPad value={phone} onChange={setPhone} max={10} />
-            <button className="btn block" disabled={phone.length !== 10} onClick={() => setStage("pin")}>{t("next")}</button></> :
-          <><div className="row"><div className="grow"><div className="muted">{t("phone")}</div><b className="num">{phone}</b></div><button className="btn ghost" onClick={() => { setStage("phone"); setPin(""); }}>{t("back")}</button></div>
-            <h2>{t("pin")}</h2><div className="display" aria-live="polite">{"●".repeat(pin.length) || "—"}</div><NumPad value={pin} onChange={setPin} max={8} />
-            <button className="btn block" disabled={pin.length < 4 || busy} onClick={() => submit()}><LogIn aria-hidden /> {t("enter")}</button></>}
-        <a className="muted" style={{ display: "block", textAlign: "center", marginTop: 16, padding: 10 }} href="/">← {brand.name}</a>
-      </div></div>
+        <h2>{t("signIn")}</h2>
+        <label className="f">{t("company")}<input name="company" autoComplete="organization" autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></label>
+        <label className="f">{t("userId")}<input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={userId} onChange={(e) => setUserId(e.target.value)} /></label>
+        <div className="row" style={{ alignItems: "flex-end", gap: 8 }}>
+          <label className="f grow">{t("pin")}<input name="password" type={show ? "text" : "password"} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <button type="button" className="btn ghost" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t("hidePwd") : t("showPwd")}</button></div>
+        <button className="btn block big" type="submit" style={{ marginTop: 14 }} disabled={!company.trim() || !userId.trim() || !pw || busy}><LogIn aria-hidden /> {t("enter")}</button>
+        <a className="muted" style={{ display: "block", textAlign: "center", marginTop: 16, padding: 10 }} href="/">← {t("backSite")}</a>
+      </form>
+    </div>
+  );
+}
+
+function ChangePassword() {
+  const t = useT(); const [o, setO] = useState(""); const [n, setN] = useState(""); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false);
+  const save = async (e: React.FormEvent) => { e.preventDefault(); setErr(null); setOk(false); try { await api.post("/api/auth/change-password", { old_password: o, new_password: n }); setOk(true); setO(""); setN(""); } catch (x) { setErr(x instanceof ApiErr ? x.message : t("saveFailed")); } };
+  return (
+    <form className="page" onSubmit={save}><Err msg={err} />{ok && <div className="okbox" role="status">{t("passwordChanged")}</div>}
+      <div className="card"><h2><KeyRound aria-hidden size={22} /> {t("changePassword")}</h2>
+        <label className="f">{t("oldPassword")}<input type="password" autoComplete="current-password" value={o} onChange={(e) => setO(e.target.value)} /></label>
+        <label className="f">{t("newPassword")}<input type="password" autoComplete="new-password" value={n} onChange={(e) => setN(e.target.value)} /><span className="muted">{t("pwdHelp")}</span></label>
+        <button className="btn go block" style={{ marginTop: 10 }} type="submit" disabled={!o || n.length < 6}>{t("save")}</button></div></form>
   );
 }
 
@@ -73,6 +86,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "collect" && b) body = <Collect id={b} />;
   else if (a === "bill" && b) body = <Bill id={b} />;
   else if (a === "handover") body = <Handover />;
+  else if (a === "password") body = <ChangePassword />;
   else if (a === "stock") body = <Stock me={me} />;
   else if (a === "receive") body = <Receive />;
   else if (a === "order" && b) body = <OrderScreen id={b} />;
@@ -91,7 +105,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
   return (
     <div className={`app ${simple ? "simple" : ""}`}>
-      <Top title={title} sub={who} right={<button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button>} />
+      <Top title={title} sub={who} right={<><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
       {body}
@@ -101,7 +115,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
 }
 
 function App() {
-  const isApp = location.pathname === "/app" || location.pathname.startsWith("/app/");
+  const isApp = location.pathname === "/portal" || location.pathname.startsWith("/portal/");
   const payToken = location.pathname.startsWith("/pay/") ? location.pathname.split("/")[2] : null;
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const load = useCallback(() => { api.get<Me>("/api/me").then(setMe).catch(() => setMe(null)); }, []);

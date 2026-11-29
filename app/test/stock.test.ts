@@ -6,9 +6,9 @@ const R = (n: number) => n * 100;
 
 export async function world() {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", password: "482915" });
   const owner = await login(app, "9000000001", "482915");
-  const mk = async (phone: string, name: string, role: string) => { const r = await owner.post("/api/users", { phone, display_name: name, roles: [role] }); return login(app, phone, r.body.temporary_pin); };
+  const mk = async (phone: string, name: string, role: string) => { const r = await owner.post("/api/users", { phone, display_name: name, roles: [role] }); return login(app, phone, r.body.temporary_password); };
   const store = await mk("9000000004", "Gopi", "Warehouse");
   const sales = await mk("9000000002", "Vijay", "Salesman");
   const users = await owner.get("/api/users");

@@ -135,6 +135,7 @@ CREATE TABLE usage_counter (
 CREATE TABLE app_user (
   id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_app_user_id DEFAULT NEWSEQUENTIALID(),
   tenant_id UNIQUEIDENTIFIER NOT NULL,
+  login_id NVARCHAR(40) NOT NULL,
   login_phone NVARCHAR(15) NOT NULL,
   display_name NVARCHAR(100) NOT NULL,
   display_name_ta NVARCHAR(100) NULL,
@@ -154,9 +155,10 @@ CREATE TABLE app_user (
   CONSTRAINT ck_app_user_status CHECK (status IN ('Active','Disabled')),
   CONSTRAINT fk_app_user_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
   CONSTRAINT uq_app_user_tid UNIQUE (tenant_id, id),
-  CONSTRAINT uq_app_user_1 UNIQUE (tenant_id, login_phone)
+  CONSTRAINT uq_app_user_1 UNIQUE (tenant_id, login_phone),
+  CONSTRAINT uq_app_user_2 UNIQUE (tenant_id, login_id)
 );
-CREATE UNIQUE INDEX uq_app_user_2 ON app_user (tenant_id, external_subject) WHERE external_subject IS NOT NULL;
+CREATE UNIQUE INDEX uq_app_user_3 ON app_user (tenant_id, external_subject) WHERE external_subject IS NOT NULL;
 
 -- A trader owner lets the operator's support staff look at their data for a limited time
 CREATE TABLE support_access_grant (

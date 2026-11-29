@@ -2,7 +2,7 @@
   "name": "Naanayam · நாணயம்",
   "short_name": "Naanayam",
   "description": "Collections, delivery and accounts for distributors — all in one place.",
-  "start_url": "/app",
+  "start_url": "/portal",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

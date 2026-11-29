@@ -8,14 +8,14 @@ const AMOUNTS = [1376, 2168, 948, 5000, 3184, 11847, 230, 5089, 2079, 1131, 1126
 
 test("a full collection day, from sign-in to owner approval", async () => {
   const { app, db } = await setup();
-  const { tenantId } = provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", pin: "482915" });
+  const { tenantId } = provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", password: "482915" });
   const owner = await login(app, "9000000001", "482915");
 
   // --- staff: the owner adds a salesman and a delivery boy; PINs are generated, shown once
   const sm = await owner.post("/api/users", { phone: "9000000002", display_name: "Vijay", roles: ["Salesman"] });
-  assert.equal(sm.status, 201); assert.match(sm.body.temporary_pin, /^\d{6}$/);
+  assert.equal(sm.status, 201); assert.match(sm.body.temporary_password, /^[a-z2-9]{8}$/, "office and sales staff get an 8-character password");
   const db1 = await owner.post("/api/users", { phone: "9000000003", display_name: "Kumar", roles: ["Delivery"] });
-  assert.match(db1.body.temporary_pin, /^\d{4}$/, "delivery staff get a 4-digit PIN and Simple mode");
+  assert.match(db1.body.temporary_password, /^\d{6}$/, "delivery staff get a 6-digit password and Simple mode");
   const users = await owner.get("/api/users");
   assert.equal(users.find((u: any) => u.display_name === "Kumar").ui_mode, "Simple");
 
@@ -41,7 +41,7 @@ test("a full collection day, from sign-in to owner approval", async () => {
   const upiBill = (await owner.post("/api/invoices", { retailer_id: upiShop, lines: [{ product_id: prod, qty_pcs: 1, rate_paise: R(3528) }] })).body.id;
 
   // --- sign-in as the salesman; beat scoping
-  const vijay = await login(app, "9000000002", sm.body.temporary_pin);
+  const vijay = await login(app, "9000000002", sm.body.temporary_password);
   const mine = await vijay.get("/api/retailers");
   assert.equal(mine.length, 12, "salesman sees the 12 shops on his beat");
   assert.ok(!mine.some((r: any) => r.id === outside), "…and not shops of other beats");
@@ -119,9 +119,9 @@ test("a full collection day, from sign-in to owner approval", async () => {
 
 test("one business can never see another's data", async () => {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "A", ownerPhone: "9000000011", ownerName: "A owner", pin: "482915" });
-  provisionTenant(db, { name: "B", ownerPhone: "9000000012", ownerName: "B owner", pin: "593026" });
-  const a = await login(app, "9000000011", "482915"), b = await login(app, "9000000012", "593026");
+  provisionTenant(db, { name: "A", ownerPhone: "9000000011", ownerName: "A owner", password: "482915" });
+  provisionTenant(db, { name: "B", ownerPhone: "9000000012", ownerName: "B owner", password: "593026" });
+  const a = await login(app, "9000000011", "482915", "A"), b = await login(app, "9000000012", "593026", "B");
   const shop = (await a.post("/api/retailers", { code: "S1", name: "A shop" })).body.id;
   assert.equal((await b.getRaw(`/api/retailers/${shop}/dues`)).status, 404);
   assert.equal((await b.get("/api/retailers")).length, 0);
@@ -129,12 +129,12 @@ test("one business can never see another's data", async () => {
   assert.equal((await b.post("/api/visits", { retailer_id: shop })).status, 404);
 });
 
-test("sign-in: wrong PIN locks after 5 tries, bad session is refused, device revoke works", async () => {
+test("sign-in: wrong password locks after 5 tries, bad session is refused, device revoke works", async () => {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "A", ownerPhone: "9000000021", ownerName: "Owner", pin: "482915" });
-  for (let i = 0; i < 5; i++) assert.equal((await app.inject({ method: "POST", url: "/api/auth/login", payload: { phone: "9000000021", pin: "000111" } })).statusCode, 401);
-  const locked = await app.inject({ method: "POST", url: "/api/auth/login", payload: { phone: "9000000021", pin: "482915" } });
-  assert.equal(locked.statusCode, 423, "correct PIN is also refused while locked");
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000021", ownerName: "Owner", password: "482915" });
+  for (let i = 0; i < 5; i++) assert.equal((await app.inject({ method: "POST", url: "/api/auth/login", payload: { company: "Pilot Traders", user_id: "9000000021", password: "000111" } })).statusCode, 401);
+  const locked = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company: "Pilot Traders", user_id: "9000000021", password: "482915" } });
+  assert.equal(locked.statusCode, 423, "correct password is also refused while locked");
   assert.equal((await app.inject({ method: "GET", url: "/api/me" })).statusCode, 401);
   assert.equal((await app.inject({ method: "GET", url: "/api/me", headers: { authorization: "Bearer forged.token" } })).statusCode, 401);
   db.prepare("UPDATE app_user SET locked_until=NULL, failed_pin_count=0").run();
@@ -147,7 +147,7 @@ test("sign-in: wrong PIN locks after 5 tries, bad session is refused, device rev
 
 test("bills: numbering per financial year, tax and round-off, duplicate-safe, cancel reverses", async () => {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "A", ownerPhone: "9000000031", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000031", ownerName: "Owner", password: "482915" });
   const o = await login(app, "9000000031", "482915");
   const shop = (await o.post("/api/retailers", { code: "S1", name: "Shop", credit_days: 7, credit_limit_paise: R(1000) })).body.id;
   const p = (await o.post("/api/products", { sku_code: "P", name: "Oil", hsn: "1512", mrp_paise: 0, gst_rate_bp: 500 })).body.id;
@@ -170,7 +170,7 @@ test("bills: numbering per financial year, tax and round-off, duplicate-safe, ca
 
 test("UPI and cheque do not reach the books until cleared; a bounced cheque is reversed", async () => {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "A", ownerPhone: "9000000041", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000041", ownerName: "Owner", password: "482915" });
   const o = await login(app, "9000000041", "482915");
   const shop = (await o.post("/api/retailers", { code: "S1", name: "Shop" })).body.id;
   const p = (await o.post("/api/products", { sku_code: "P", name: "X", hsn: "1905", mrp_paise: 0, gst_rate_bp: 0 })).body.id;
@@ -191,7 +191,7 @@ test("UPI and cheque do not reach the books until cleared; a bounced cheque is r
 
 test("earlier collections (HC) count only after the owner accepts them", async () => {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "A", ownerPhone: "9000000051", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000051", ownerName: "Owner", password: "482915" });
   const o = await login(app, "9000000051", "482915");
   const shop = (await o.post("/api/retailers", { code: "S1", name: "Shop" })).body.id;
   const p = (await o.post("/api/products", { sku_code: "P", name: "X", hsn: "1905", mrp_paise: 0, gst_rate_bp: 0 })).body.id;
@@ -205,7 +205,7 @@ test("earlier collections (HC) count only after the owner accepts them", async (
 
 test("rupees and paise: a receipt of ₹1,234.56 and one of 50 paise are kept exactly", async () => {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "P", ownerPhone: "9000000041", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000041", ownerName: "Owner", password: "482915" });
   const o = await login(app, "9000000041", "482915");
   const shop = (await o.post("/api/retailers", { code: "S1", name: "Shop" })).body.id;
   const op = { retailer_id: shop, amount_paise: 123456, mode: "Cash", client_op_id: "paise-op-1" };
@@ -215,4 +215,36 @@ test("rupees and paise: a receipt of ₹1,234.56 and one of 50 paise are kept ex
   assert.equal((await o.post("/api/receipts", { ...op, amount_paise: 12.5, client_op_id: "paise-op-4" })).status, 400, "fractions of a paisa are refused");
   const total = (db.prepare("SELECT SUM(amount_paise) s FROM receipt").get() as any).s;
   assert.equal(total, 123506);
+});
+
+test("sign-in takes company name, user ID and password; each user has their own role", async () => {
+  const { app, db } = await setup();
+  provisionTenant(db, { name: "Badri  Traders", ownerLoginId: "Badri", ownerPhone: "9000000061", ownerName: "Owner", password: "Owner@2026" });
+  provisionTenant(db, { name: "Other Co", ownerLoginId: "badri", ownerPhone: "9000000062", ownerName: "Other", password: "Other@2026" });
+  assert.throws(() => provisionTenant(db, { name: " badri traders ", ownerPhone: "9000000063", ownerName: "x", password: "Whatever1" }), /already exists/);
+  const post = (payload: any) => app.inject({ method: "POST", url: "/api/auth/login", payload });
+  // Company name ignores case and extra spaces; user ID ignores case; the same user ID can exist in two companies.
+  const r = await post({ company: "BADRI traders", user_id: "BADRI", password: "Owner@2026" });
+  assert.equal(r.statusCode, 200); assert.equal(r.json().business.name, "Badri Traders"); assert.equal(r.json().user.login_id, "badri");
+  assert.equal((await post({ company: "Other Co", user_id: "badri", password: "Other@2026" })).json().business.name, "Other Co");
+  // A wrong company, user ID or password all give the same answer.
+  for (const p of [{ company: "Nobody", user_id: "badri", password: "Owner@2026" }, { company: "Badri Traders", user_id: "nobody", password: "Owner@2026" }, { company: "Badri Traders", user_id: "badri", password: "wrong-one" }])
+    assert.equal((await post(p)).statusCode, 401);
+  const owner = await login(app, "badri", "Owner@2026", "Badri Traders");
+  const sm = await owner.post("/api/users", { user_id: "Vijay.S", phone: "9000000064", display_name: "Vijay", roles: ["Salesman"] });
+  assert.equal(sm.status, 201); assert.equal(sm.body.user_id, "vijay.s");
+  assert.equal((await owner.post("/api/users", { user_id: "vijay.s", phone: "9000000065", display_name: "Dup", roles: ["Salesman"] })).status, 409, "user ID is unique in a company");
+  assert.equal((await owner.post("/api/users", { user_id: "a b", phone: "9000000066", display_name: "Bad", roles: ["Salesman"] })).status, 400);
+  const vijay = await login(app, "vijay.s", sm.body.temporary_password, "Badri Traders");
+  assert.equal((await vijay.post("/api/users", { phone: "9111111111", display_name: "x", roles: ["Owner"] })).status, 403, "the salesman's role does not allow adding users");
+  assert.equal((await vijay.getRaw("/api/users")).status, 403);
+  // Change password: old one must match, weak ones are refused, the new one works and the old one stops.
+  assert.equal((await vijay.post("/api/auth/change-password", { old_password: "nope", new_password: "Fresh#2026" })).status, 401);
+  assert.equal((await vijay.post("/api/auth/change-password", { old_password: sm.body.temporary_password, new_password: "123456" })).status, 400);
+  assert.equal((await vijay.post("/api/auth/change-password", { old_password: sm.body.temporary_password, new_password: "vijay.s" })).status, 400);
+  assert.equal((await vijay.post("/api/auth/change-password", { old_password: sm.body.temporary_password, new_password: "Fresh#2026" })).status, 200);
+  assert.equal((await post({ company: "Badri Traders", user_id: "vijay.s", password: sm.body.temporary_password })).statusCode, 401);
+  assert.equal((await post({ company: "Badri Traders", user_id: "vijay.s", password: "Fresh#2026" })).statusCode, 200);
+  const rs = await owner.post(`/api/users/${sm.body.id}/reset-password`);
+  assert.equal(rs.status, 200); assert.match(rs.body.temporary_password, /^[a-z2-9]{8}$/);
 });

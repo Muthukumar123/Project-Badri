@@ -1,6 +1,6 @@
 import { type Db, uid, nowIso, todayIST, addDays } from "./db.js";
 import { DEFAULT_PERMISSIONS, POLICY_DEFAULTS, ROLES } from "./permissions.js";
-import { hashPin } from "./security.js";
+import { hashPassword, normName } from "./security.js";
 
 export function ensurePlans(db: Db) {
   const n = (db.prepare("SELECT COUNT(*) n FROM plan").get() as { n: number }).n;
@@ -13,14 +13,16 @@ export function ensurePlans(db: Db) {
   ins.run(uid(), "SCALE", "Scale", "பெரியது", 499900, 4999000, 50, 5000, 1500, 8000, JSON.stringify({ reports: "all", scheduled_reports: true, api: true }));
 }
 
-export interface NewTenant { name: string; ownerPhone: string; ownerName: string; pin: string; district?: string; planCode?: string; gstin?: string }
+export interface NewTenant { name: string; ownerPhone: string; ownerName: string; password: string; ownerLoginId?: string; district?: string; planCode?: string; gstin?: string }
 
 export function provisionTenant(db: Db, t: NewTenant): { tenantId: string; ownerId: string } {
   ensurePlans(db);
+  const name = t.name.trim().replace(/\s+/g, " ");
+  if (db.prepare("SELECT 1 FROM tenant WHERE lower(trim(name))=?").get(normName(name))) throw new Error("A business with this name already exists");
   const tenantId = uid(), ownerId = uid();
   const tx = db.transaction(() => {
-    db.prepare("INSERT INTO tenant (id, name, owner_phone, district, gstin, onboarding_status) VALUES (?,?,?,?,?, 'Setup')").run(tenantId, t.name, t.ownerPhone, t.district ?? null, t.gstin ?? null);
-    db.prepare("INSERT INTO app_user (id, tenant_id, login_phone, display_name, ui_mode, pin_hash) VALUES (?,?,?,?, 'Standard', ?)").run(ownerId, tenantId, t.ownerPhone, t.ownerName, hashPin(t.pin));
+    db.prepare("INSERT INTO tenant (id, name, owner_phone, district, gstin, onboarding_status) VALUES (?,?,?,?,?, 'Setup')").run(tenantId, name, t.ownerPhone, t.district ?? null, t.gstin ?? null);
+    db.prepare("INSERT INTO app_user (id, tenant_id, login_id, login_phone, display_name, ui_mode, pin_hash) VALUES (?,?,?,?,?, 'Standard', ?)").run(ownerId, tenantId, (t.ownerLoginId ?? t.ownerPhone).toLowerCase(), t.ownerPhone, t.ownerName, hashPassword(t.password));
     db.prepare("INSERT INTO user_role (tenant_id, user_id, role) VALUES (?,?, 'Owner')").run(tenantId, ownerId);
     const rp = db.prepare("INSERT INTO role_permission (tenant_id, role, permission_code, allowed) VALUES (?,?,?,1)");
     for (const [code, roles] of Object.entries(DEFAULT_PERMISSIONS)) for (const r of roles) rp.run(tenantId, r, code);

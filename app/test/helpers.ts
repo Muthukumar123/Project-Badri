@@ -11,8 +11,8 @@ export async function setup() {
   return { db, app };
 }
 
-export async function login(app: FastifyInstance, phone: string, pin: string, tenant_id?: string): Promise<Client> {
-  const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { phone, pin, tenant_id } });
+export async function login(app: FastifyInstance, userId: string, password: string, company = "Pilot Traders"): Promise<Client> {
+  const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company, user_id: userId, password } });
   if (r.statusCode !== 200) throw new Error(`login failed ${r.statusCode} ${r.body}`);
   const token = r.json().token as string;
   const call = async (method: string, url: string, payload?: any, headers: Record<string, string> = {}) => {

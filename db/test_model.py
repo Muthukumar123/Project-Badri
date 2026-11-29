@@ -50,8 +50,8 @@ rupees = lambda r: r * 100
 # ---------------------------------------------------------------- setup
 T = ins("tenant", id=uid(), name="Pilot Distributor")
 T2 = ins("tenant", id=uid(), name="Other Distributor")
-owner = ins("app_user", id=uid(), tenant_id=T, login_phone="9000000001", display_name="Owner")
-sales = ins("app_user", id=uid(), tenant_id=T, login_phone="9000000002", display_name="Salesman A")
+owner = ins("app_user", id=uid(), tenant_id=T, login_id="owner", login_phone="9000000001", display_name="Owner")
+sales = ins("app_user", id=uid(), tenant_id=T, login_id="salesman-a", login_phone="9000000002", display_name="Salesman A")
 ins("user_role", tenant_id=T, user_id=owner, role="Owner")
 ins("user_role", tenant_id=T, user_id=sales, role="Salesman")
 beat = ins("beat", id=uid(), tenant_id=T, code="BOM", name="Bommidi")
@@ -276,7 +276,7 @@ fails("two OCR counters for one month",
 fails("a subscription pointing at a missing plan",
       lambda: ins("subscription", id=uid(), tenant_id=T2, plan_id=uid(), seats=1, period_start="2026-11-01"))
 ins("platform_user", id=uid(), login_phone="9111111111", display_name="Support A", role="Support")
-aud = ins("app_user", id=uid(), tenant_id=T, login_phone="9000000009", display_name="CA Auditor")
+aud = ins("app_user", id=uid(), tenant_id=T, login_id="auditor", login_phone="9000000009", display_name="CA Auditor")
 ins("user_role", tenant_id=T, user_id=aud, role="Auditor")
 fails("a made-up role", lambda: ins("user_role", tenant_id=T, user_id=aud, role="Hacker"))
 ins("role_permission", tenant_id=T, role="Salesman", permission_code="collection.create", allowed=1)

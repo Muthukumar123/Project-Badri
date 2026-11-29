@@ -109,6 +109,7 @@ A person who signs in: owner, accounts, salesman, warehouse, driver
 
 | Column | Type | Notes |
 |---|---|---|
+| login_id | text(40) |  |
 | login_phone | text(15) |  |
 | display_name | text(100) |  |
 | display_name_ta | text(100) | optional |
@@ -122,6 +123,7 @@ A person who signs in: owner, accounts, salesman, warehouse, driver
 | status | Active / Disabled | default 'Active' |
 | last_login_at | ts | optional |
 | _unique_ | tenant_id, login_phone | |
+| _unique_ | tenant_id, login_id | |
 | _uniqueif_ | tenant_id, external_subject | external_subject IS NOT NULL | |
 
 ### `user_role` _(noid)_

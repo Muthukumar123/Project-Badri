@@ -1,35 +1,47 @@
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 
-export function hashPin(pin: string): string {
+export function hashPassword(pw: string): string {
   const salt = randomBytes(16);
-  const h = scryptSync(pin, salt, 32, { N: 16384, r: 8, p: 1 });
+  const h = scryptSync(pw, salt, 32, { N: 16384, r: 8, p: 1 });
   return `s1$${salt.toString("hex")}$${h.toString("hex")}`;
 }
 
-export function verifyPin(pin: string, stored: string | null): boolean {
-  // Always do the work, so timing does not reveal whether the user has a PIN.
+export function verifyPassword(pw: string, stored: string | null): boolean {
+  // Always do the work, so timing does not reveal whether the user exists or has a password.
   const parts = (stored ?? "s1$00$00").split("$");
   const salt = Buffer.from(parts[1] || "00", "hex");
   const want = Buffer.from(parts[2] || "00", "hex");
-  const got = scryptSync(pin, salt, Math.max(want.length, 32), { N: 16384, r: 8, p: 1 });
+  const got = scryptSync(pw, salt, Math.max(want.length, 32), { N: 16384, r: 8, p: 1 });
   return !!stored && want.length === got.length && timingSafeEqual(want, got);
 }
 
-export function randomPin(len: number): string {
+/** A temporary password for a new or reset user. Simple-mode staff get six digits they can type on a number pad; others get eight easy-to-read characters. */
+export function randomPassword(simple: boolean): string {
   let s = "";
-  do { s = Array.from({ length: len }, () => randomInt(0, 10)).join(""); } while (weakPin(s, ""));
+  if (simple) { do { s = Array.from({ length: 6 }, () => randomInt(0, 10)).join(""); } while (weakPassword(s, "", "")); return s; }
+  const letters = "abcdefghjkmnpqrstuvwxyz", digits = "23456789", all = letters + digits;
+  do { s = Array.from({ length: 8 }, () => all[randomInt(0, all.length)]).join(""); } while (!/\d/.test(s) || !/[a-z]/.test(s));
   return s;
 }
 
-/** Returns a reason (English) if the PIN is too weak, otherwise null. */
-export function weakPin(pin: string, phone: string): string | null {
-  if (!/^\d{4,8}$/.test(pin)) return "PIN must be 4 to 8 digits";
-  if (/^(\d)\1+$/.test(pin)) return "PIN cannot repeat one digit";
-  const seq = "0123456789"; const rev = "9876543210";
-  if (seq.includes(pin) || rev.includes(pin)) return "PIN cannot be a simple sequence";
-  if (phone && phone.endsWith(pin)) return "PIN cannot be the end of the phone number";
+const COMMON = new Set(["password", "password1", "passw0rd", "123456", "1234567", "12345678", "123456789", "qwerty", "qwerty123", "abcdef", "abc123", "admin123", "welcome1", "india123", "tamilnadu"]);
+
+/** Returns a reason (English) if the password is too weak, otherwise null. */
+export function weakPassword(pw: string, userId: string, phone: string): string | null {
+  if (pw.length < 6) return "Password must be at least 6 characters";
+  if (pw.length > 64) return "Password can be at most 64 characters";
+  if (/^(.)\1+$/.test(pw)) return "Password cannot repeat one character";
+  const seq = "0123456789", rev = "9876543210", abc = "abcdefghijklmnopqrstuvwxyz";
+  const low = pw.toLowerCase();
+  if (seq.includes(pw) || rev.includes(pw) || abc.includes(low)) return "Password cannot be a simple sequence";
+  if (COMMON.has(low)) return "Password is too common";
+  if (userId && low === userId.toLowerCase()) return "Password cannot be the same as the user ID";
+  if (phone && (pw === phone || phone.endsWith(pw))) return "Password cannot be the phone number";
   return null;
 }
+
+/** The sign-in name of a business, compared without regard to case or extra spaces. */
+export const normName = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 
 export interface Session { u: string; t: string; d: string; exp: number }
 

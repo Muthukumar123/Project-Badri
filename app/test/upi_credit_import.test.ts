@@ -8,7 +8,7 @@ const R = (n: number) => n * 100;
 
 async function world() {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", password: "482915" });
   const owner = await login(app, "9000000001", "482915");
   const sm = await owner.post("/api/users", { phone: "9000000002", display_name: "Vijay", roles: ["Salesman"] });
   const users = await owner.get("/api/users");
@@ -17,7 +17,7 @@ async function world() {
   const prod = (await owner.post("/api/products", { sku_code: "P1", name: "Biscuit", hsn: "1905", mrp_paise: 1000, gst_rate_bp: 0 })).body.id;
   const shop = (await owner.post("/api/retailers", { code: "S1", name: "Murugan Stores", beat_id: beat })).body.id;
   const bill = (await owner.post("/api/invoices", { retailer_id: shop, lines: [{ product_id: prod, qty_pcs: 1, rate_paise: R(5000) }] })).body.id;
-  const vijay = await login(app, "9000000002", sm.body.temporary_pin);
+  const vijay = await login(app, "9000000002", sm.body.temporary_password);
   return { app, db, owner, vijay, shop, bill, beat };
 }
 const balance = async (owner: any, shop: string) => (await owner.get(`/api/retailers/${shop}/dues`)).balance_paise;

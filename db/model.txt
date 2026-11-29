@@ -83,6 +83,7 @@ table support_access_grant "A trader owner lets the operator's support staff loo
   revoked_at ts null
 
 table app_user "A person who signs in: owner, accounts, salesman, warehouse, driver"
+  login_id text(40)
   login_phone text(15)
   display_name text(100)
   display_name_ta text(100) null
@@ -96,6 +97,7 @@ table app_user "A person who signs in: owner, accounts, salesman, warehouse, dri
   status enum(Active|Disabled) default='Active'
   last_login_at ts null
   unique(tenant_id, login_phone)
+  unique(tenant_id, login_id)
   uniqueif(tenant_id, external_subject | external_subject IS NOT NULL)
 
 table user_role noid "Which roles a user holds (one person can hold several)"

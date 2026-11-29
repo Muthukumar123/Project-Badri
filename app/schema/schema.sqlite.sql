@@ -129,6 +129,7 @@ CREATE TABLE usage_counter (
 CREATE TABLE app_user (
   id TEXT NOT NULL PRIMARY KEY,
   tenant_id TEXT NOT NULL,
+  login_id TEXT NOT NULL,
   login_phone TEXT NOT NULL,
   display_name TEXT NOT NULL,
   display_name_ta TEXT NULL,
@@ -147,9 +148,10 @@ CREATE TABLE app_user (
   CONSTRAINT ck_app_user_status CHECK (status IN ('Active','Disabled')),
   CONSTRAINT fk_app_user_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
   CONSTRAINT uq_app_user_tid UNIQUE (tenant_id, id),
-  CONSTRAINT uq_app_user_1 UNIQUE (tenant_id, login_phone)
+  CONSTRAINT uq_app_user_1 UNIQUE (tenant_id, login_phone),
+  CONSTRAINT uq_app_user_2 UNIQUE (tenant_id, login_id)
 );
-CREATE UNIQUE INDEX uq_app_user_2 ON app_user (tenant_id, external_subject) WHERE external_subject IS NOT NULL;
+CREATE UNIQUE INDEX uq_app_user_3 ON app_user (tenant_id, external_subject) WHERE external_subject IS NOT NULL;
 
 -- A trader owner lets the operator's support staff look at their data for a limited time
 CREATE TABLE support_access_grant (

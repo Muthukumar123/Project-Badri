@@ -9,7 +9,7 @@ test("distributor flow: partial stock, oldest order first, pending fills on the 
   const w = await world();
   const { app, owner, store, sales, beat, choc, milo, bisc, nestle } = w;
   const pk = await owner.post("/api/users", { phone: "9000000005", display_name: "Ravi", roles: ["Packer"] });
-  const packer = await login(app, "9000000005", pk.body.temporary_pin);
+  const packer = await login(app, "9000000005", pk.body.temporary_password);
   const shop = async (code: string, name: string) => (await owner.post("/api/retailers", { code, name, beat_id: beat })).body.id as string;
   const A = await shop("A", "Shop A"), B = await shop("B", "Shop B"), C = await shop("C", "Shop C");
 

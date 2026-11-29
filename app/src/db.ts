@@ -35,6 +35,11 @@ export function migrate(db: Db) {
     if (!parts[0]) throw new Error(`schema for ${t} not found`);
     db.exec(parts.join("\n"));
   }
+  // A user ID was added later: existing people keep signing in with what they had (their phone number as user ID).
+  const cols = db.prepare("PRAGMA table_info(app_user)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "login_id")) {
+    db.exec("ALTER TABLE app_user ADD COLUMN login_id TEXT; UPDATE app_user SET login_id = lower(login_phone) WHERE login_id IS NULL; CREATE UNIQUE INDEX uq_app_user_login_id ON app_user (tenant_id, login_id);");
+  }
   syncPermissions(db);
 }
 

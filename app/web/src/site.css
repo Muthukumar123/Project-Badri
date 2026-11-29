@@ -53,3 +53,7 @@
   .ws-features { grid-template-columns: 1fr; padding-top: 22px; }
 }
 @media (max-width: 480px) { .ws-brand span { display: none; } .ws-wrap { padding: 0 16px; } }
+
+.ws-roles { margin-top: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.ws-role { background: #fff; border: 1px solid #DDE1F3; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.ws-role b { font-size: 18px; color: var(--navy); } .ws-role span { color: var(--ws-muted); font-size: 16px; line-height: 1.5; }

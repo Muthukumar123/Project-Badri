@@ -16,7 +16,7 @@ function fake() {
 }
 async function world() {
   const { app, db } = await setup();
-  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", pin: "482915" });
+  provisionTenant(db, { name: "Pilot Traders", ownerPhone: "9000000001", ownerName: "Owner", password: "482915" });
   const owner = await login(app, "9000000001", "482915");
   const sm = await owner.post("/api/users", { phone: "9000000002", display_name: "Vijay", roles: ["Salesman"] });
   const users = await owner.get("/api/users");
@@ -25,7 +25,7 @@ async function world() {
   await owner.post(`/api/beats/${beat}/staff`, { user_id: vijayId, duty: "Salesman", valid_from: "2026-01-01" });
   const prod = (await owner.post("/api/products", { sku_code: "P1", name: "Biscuit", hsn: "1905", mrp_paise: 1000, gst_rate_bp: 0 })).body.id;
   const shop = (await owner.post("/api/retailers", { code: "S1", name: "Murugan Stores", phone: "9876543210", beat_id: beat })).body.id;
-  const vijay = await login(app, "9000000002", sm.body.temporary_pin);
+  const vijay = await login(app, "9000000002", sm.body.temporary_password);
   return { app, db, owner, vijay, vijayId, shop, prod };
 }
 const rows = (db: any, where = "1=1") => db.prepare(`SELECT channel, to_address, template_code, status, attempts, language, to_retailer_id, to_user_id FROM message_out WHERE ${where} ORDER BY created_at, channel`).all();

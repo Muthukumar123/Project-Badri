@@ -1,13 +1,13 @@
-// Creates a new business and its owner. Usage: node dist/provision.js "Badri Traders" 9XXXXXXXXX "Owner Name" PIN [District]
+// Creates a new business and its owner. Usage: node dist/provision.js "Badri Traders" owner-user-id 9XXXXXXXXX "Owner Name" PASSWORD [District]
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { openDb } from "./db.js";
 import { provisionTenant } from "./tenant.js";
-import { weakPin } from "./security.js";
+import { weakPassword } from "./security.js";
 
-const [name, phone, owner, pin, district] = process.argv.slice(2);
-if (!name || !/^\d{10}$/.test(phone ?? "") || !owner || !pin) { console.error('Usage: provision "Business name" 10-digit-phone "Owner name" PIN [District]'); process.exit(2); }
-const w = weakPin(pin, phone); if (w || pin.length < 6) { console.error(w ?? "Owner PIN must be at least 6 digits"); process.exit(2); }
+const [name, userId, phone, owner, password, district] = process.argv.slice(2);
+if (!name || !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(userId ?? "") || !/^\d{10}$/.test(phone ?? "") || !owner || !password) { console.error('Usage: provision "Business name" user-id 10-digit-phone "Owner name" PASSWORD [District]'); process.exit(2); }
+const w = weakPassword(password, userId, phone); if (w || password.length < 8) { console.error(w ?? "Owner password must be at least 8 characters"); process.exit(2); }
 const dir = process.env.DATA_DIR ?? "./data"; mkdirSync(dir, { recursive: true });
-const r = provisionTenant(openDb(join(dir, "tradeflow.db")), { name, ownerPhone: phone, ownerName: owner, pin, district });
+const r = provisionTenant(openDb(join(dir, "tradeflow.db")), { name, ownerLoginId: userId, ownerPhone: phone, ownerName: owner, password, district });
 console.log("Created business", r.tenantId);
