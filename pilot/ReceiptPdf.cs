@@ -25,14 +25,14 @@ public static class ReceiptPdf
           "BADRI TRADEFLOW",
           "COLLECTION ACKNOWLEDGEMENT - NOT A GST INVOICE",
           "--------------------------------------------------------------",
-          "Receipt reference: "+Safe(g("id")),
-          "Business / retailer: "+Safe(g("retailer")),
-          "Related bill number: "+Safe(g("billNo")),
-          "Recorded by: "+Safe(g("by")),
-          "Recorded at (UTC): "+Safe(g("at")),
-          "Payment method: "+Safe(g("mode")),
-          "Amount recorded: INR "+amount.ToString("N2",CultureInfo.GetCultureInfo("en-IN")),
-          "Current application status: "+Safe(g("status")),
+          "Receipt reference: "+g("id"),
+          "Business / retailer: "+g("retailer"),
+          "Related bill number: "+g("billNo"),
+          "Recorded by: "+g("by"),
+          "Recorded at (UTC): "+g("at"),
+          "Payment method: "+g("mode"),
+          "Amount recorded: INR "+amount.ToString("N2",CultureInfo.GetCultureInfo("en-IN"),
+          "Current application status: "+g("status"),
           "--------------------------------------------------------------",
           posted?"STATUS: CLEARED IN APP FOLLOWING OWNER EVIDENCE REVIEW":
              "PENDING: NOT CLEARED; NOT EVIDENCE OF BANK SETTLEMENT",
@@ -40,14 +40,9 @@ public static class ReceiptPdf
           "Verify against original paper, bank and owner handover as required.",
           "Generated at UTC: "+DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture)
         };
-        var y=790;
-        var drawing=new StringBuilder("BT /F1 14 Tf 50 0 Td ");
+        var drawing=new StringBuilder("BT /F1 11 Tf 50 790 Td 20 TL\n");
         foreach(var line in lines)
-        {
-            drawing.Append("1 0 0 1 0 ").Append((790-y)==0?"0": "-26")
-               .Append(" Tm (").Append(Safe(line)).Append(") Tj\n");
-            y-=26;
-        }
+            drawing.Append('(').Append(Safe(line)).Append(") Tj T*\n");
         drawing.Append("ET");
         var content=Encoding.ASCII.GetBytes(drawing.ToString());
         var ms=new MemoryStream();
