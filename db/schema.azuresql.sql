@@ -147,12 +147,14 @@ CREATE TABLE app_user (
   failed_pin_count INT NOT NULL CONSTRAINT df_app_user_failed_pin_count DEFAULT 0,
   locked_until DATETIME2(3) NULL,
   status NVARCHAR(12) NOT NULL CONSTRAINT df_app_user_status DEFAULT 'Active',
+  must_change_password BIT NOT NULL CONSTRAINT df_app_user_must_change_password DEFAULT 0,
   last_login_at DATETIME2(3) NULL,
   created_at DATETIME2(3) NOT NULL CONSTRAINT df_app_user_created DEFAULT SYSUTCDATETIME(),
   CONSTRAINT pk_app_user PRIMARY KEY (id),
   CONSTRAINT ck_app_user_preferred_language CHECK (preferred_language IN ('ta','en')),
   CONSTRAINT ck_app_user_ui_mode CHECK (ui_mode IN ('Simple','Standard')),
   CONSTRAINT ck_app_user_status CHECK (status IN ('Active','Disabled')),
+  CONSTRAINT ck_app_user_must_change_password CHECK (must_change_password IN (0,1)),
   CONSTRAINT fk_app_user_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
   CONSTRAINT uq_app_user_tid UNIQUE (tenant_id, id),
   CONSTRAINT uq_app_user_1 UNIQUE (tenant_id, login_phone),
@@ -336,6 +338,8 @@ CREATE TABLE retailer_access (
   token_hash NVARCHAR(100) NULL,
   expires_at DATETIME2(3) NULL,
   last_used_at DATETIME2(3) NULL,
+  failed_count INT NOT NULL CONSTRAINT df_retailer_access_failed_count DEFAULT 0,
+  locked_until DATETIME2(3) NULL,
   status NVARCHAR(11) NOT NULL CONSTRAINT df_retailer_access_status DEFAULT 'Active',
   created_at DATETIME2(3) NOT NULL CONSTRAINT df_retailer_access_created DEFAULT SYSUTCDATETIME(),
   CONSTRAINT pk_retailer_access PRIMARY KEY (id),
@@ -1152,6 +1156,49 @@ CREATE UNIQUE INDEX uq_contact_pref_2 ON contact_pref (tenant_id, retailer_id) W
 CREATE UNIQUE INDEX uq_contact_pref_3 ON contact_pref (tenant_id, user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX ix_contact_pref_fk_retailer_id ON contact_pref (tenant_id, retailer_id);
 CREATE INDEX ix_contact_pref_fk_user_id ON contact_pref (tenant_id, user_id);
+
+-- A shop's own yes or no from its sign-in: the goods reached it, or it did pay
+CREATE TABLE shop_confirmation (
+  id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_shop_confirmation_id DEFAULT NEWSEQUENTIALID(),
+  tenant_id UNIQUEIDENTIFIER NOT NULL,
+  retailer_id UNIQUEIDENTIFIER NOT NULL,
+  kind NVARCHAR(12) NOT NULL,
+  invoice_id UNIQUEIDENTIFIER NULL,
+  receipt_id UNIQUEIDENTIFIER NULL,
+  agreed BIT NOT NULL,
+  note NVARCHAR(300) NULL,
+  created_at DATETIME2(3) NOT NULL CONSTRAINT df_shop_confirmation_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT pk_shop_confirmation PRIMARY KEY (id),
+  CONSTRAINT ck_shop_confirmation_kind CHECK (kind IN ('Delivery','Payment')),
+  CONSTRAINT ck_shop_confirmation_agreed CHECK (agreed IN (0,1)),
+  CONSTRAINT fk_shop_confirmation_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_shop_confirmation_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_shop_confirmation_retailer_id FOREIGN KEY (tenant_id, retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_shop_confirmation_invoice_id FOREIGN KEY (tenant_id, invoice_id) REFERENCES sales_invoice (tenant_id, id),
+  CONSTRAINT fk_shop_confirmation_receipt_id FOREIGN KEY (tenant_id, receipt_id) REFERENCES receipt (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_shop_confirmation_1 ON shop_confirmation (tenant_id, kind, invoice_id) WHERE invoice_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_shop_confirmation_2 ON shop_confirmation (tenant_id, receipt_id) WHERE receipt_id IS NOT NULL;
+CREATE INDEX ix_shop_confirmation_fk_retailer_id ON shop_confirmation (tenant_id, retailer_id);
+CREATE INDEX ix_shop_confirmation_fk_invoice_id ON shop_confirmation (tenant_id, invoice_id);
+CREATE INDEX ix_shop_confirmation_fk_receipt_id ON shop_confirmation (tenant_id, receipt_id);
+
+-- A one-time code emailed to a staff member who forgot their password
+CREATE TABLE password_reset (
+  id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_password_reset_id DEFAULT NEWSEQUENTIALID(),
+  tenant_id UNIQUEIDENTIFIER NOT NULL,
+  user_id UNIQUEIDENTIFIER NOT NULL,
+  code_hash NVARCHAR(100) NOT NULL,
+  expires_at DATETIME2(3) NOT NULL,
+  tries INT NOT NULL CONSTRAINT df_password_reset_tries DEFAULT 0,
+  used_at DATETIME2(3) NULL,
+  created_at DATETIME2(3) NOT NULL CONSTRAINT df_password_reset_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT pk_password_reset PRIMARY KEY (id),
+  CONSTRAINT fk_password_reset_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_password_reset_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_password_reset_user_id FOREIGN KEY (tenant_id, user_id) REFERENCES app_user (tenant_id, id)
+);
+CREATE INDEX ix_password_reset_fk_user_id ON password_reset (tenant_id, user_id);
 
 -- Every confirmation we try to send by email or WhatsApp, and what happened to it
 CREATE TABLE message_out (

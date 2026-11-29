@@ -121,6 +121,7 @@ A person who signs in: owner, accounts, salesman, warehouse, driver
 | failed_pin_count | int | default 0 |
 | locked_until | ts | optional |
 | status | Active / Disabled | default 'Active' |
+| must_change_password | bool | default 0 |
 | last_login_at | ts | optional |
 | _unique_ | tenant_id, login_phone | |
 | _unique_ | tenant_id, login_id | |
@@ -243,6 +244,8 @@ A shop owner's own sign-in (WhatsApp link or phone code) to see bills, pay, re-o
 | token_hash | text(100) | optional |
 | expires_at | ts | optional |
 | last_used_at | ts | optional |
+| failed_count | int | default 0 |
+| locked_until | ts | optional |
 | status | Active / Revoked | default 'Active' |
 | _unique_ | tenant_id, phone | |
 
@@ -714,6 +717,31 @@ How to reach one shop or one staff member: email address, language, and whether 
 | _check_ | retailer_id IS NOT NULL OR user_id IS NOT NULL | |
 | _uniqueif_ | tenant_id, retailer_id | retailer_id IS NOT NULL | |
 | _uniqueif_ | tenant_id, user_id | user_id IS NOT NULL | |
+
+### `shop_confirmation`
+A shop's own yes or no from its sign-in: the goods reached it, or it did pay
+
+| Column | Type | Notes |
+|---|---|---|
+| retailer_id | → retailer |  |
+| kind | Delivery / Payment |  |
+| invoice_id | → sales_invoice | optional |
+| receipt_id | → receipt | optional |
+| agreed | bool |  |
+| note | text(300) | optional |
+| _uniqueif_ | tenant_id, kind, invoice_id | invoice_id IS NOT NULL | |
+| _uniqueif_ | tenant_id, receipt_id | receipt_id IS NOT NULL | |
+
+### `password_reset`
+A one-time code emailed to a staff member who forgot their password
+
+| Column | Type | Notes |
+|---|---|---|
+| user_id | → app_user |  |
+| code_hash | text(100) |  |
+| expires_at | ts |  |
+| tries | int | default 0 |
+| used_at | ts | optional |
 
 ### `message_out`
 Every confirmation we try to send by email or WhatsApp, and what happened to it

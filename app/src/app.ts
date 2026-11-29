@@ -21,6 +21,10 @@ import { messageRoutes } from "./routes/messages.js";
 import { stockRoutes } from "./routes/stock.js";
 import { orderRoutes } from "./routes/orders.js";
 import { deliveryRoutes } from "./routes/delivery.js";
+import { shopRoutes } from "./routes/shop.js";
+import { reportRoutes } from "./routes/reports.js";
+
+const isOpen = (url: string) => /^\/api\/(auth\/(login|forgot|reset)|public\/)/.test(url);
 
 export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string }
 
@@ -42,7 +46,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
 
   // Session -> request context. Every request re-checks that the user is active and the device not revoked.
   app.addHook("onRequest", async (req: FastifyRequest) => {
-    if (!req.url.startsWith("/api/") || req.url.startsWith("/api/auth/login") || req.url.startsWith("/api/public/")) return;
+    if (!req.url.startsWith("/api/") || isOpen(req.url)) return;
     const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined;
     const s = readSession(bearer ?? req.cookies?.tf, o.secret);
     if (!s) return;
@@ -57,7 +61,9 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
     o.db.prepare("UPDATE device SET last_seen_at=? WHERE id=?").run(new Date().toISOString(), s.d);
   });
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/") && !req.url.startsWith("/api/auth/login") && !req.url.startsWith("/api/health") && !req.url.startsWith("/api/public/") && !req.ctx) throw new ApiError(401, "unauthenticated", "Please sign in");
+    if (req.url.startsWith("/api/") && !isOpen(req.url) && !req.url.startsWith("/api/health") && !req.ctx) throw new ApiError(401, "unauthenticated", "Please sign in");
+    // A person who was given a temporary password must choose their own before doing anything else.
+    if (req.ctx && !/^\/api\/(me|auth\/change-password|auth\/logout)(\?|$)/.test(req.url) && (o.db.prepare("SELECT must_change_password m FROM app_user WHERE id=?").get(req.ctx.userId) as { m: number } | undefined)?.m) throw new ApiError(403, "must_change_password", "Please choose your own password first");
   });
 
   app.get("/api/health", async () => ({ ok: true }));
@@ -73,6 +79,8 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   stockRoutes(app);
   orderRoutes(app);
   deliveryRoutes(app);
+  shopRoutes(app, o);
+  reportRoutes(app);
 
   if (o.webRoot && existsSync(o.webRoot)) {
     await app.register(fastifyStatic, { root: o.webRoot, wildcard: false });

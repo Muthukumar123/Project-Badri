@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck, KeyRound } from "lucide-react";
+import { BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck, KeyRound } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -12,6 +12,9 @@ import { Approvals, Day, Dues, Staff } from "./office";
 import { PayPage } from "./pay";
 import { Site } from "./site";
 import { Deliver, OrderScreen, Pack, Receive, Stock } from "./inventory";
+import { ShopPortal } from "./shopportal";
+import { Reports } from "./reports";
+import { Forgot } from "./forgot";
 
 function Login({ onDone }: { onDone: (m: Me) => void }) {
   const t = useT(); const [lang] = useLang();
@@ -24,6 +27,8 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
       localStorage.setItem("company", company.trim()); localStorage.setItem("userId", userId.trim()); setLang(r.user.preferred_language === "en" ? "en" : "ta"); onDone(r);
     } catch (e) { setErr(e instanceof ApiErr ? (e.code === "locked" ? t("locked") : e.code === "bad_login" ? t("wrongLogin") : e.message) : t("saveFailed")); setPw(""); } finally { setBusy(false); }
   };
+  const [forgot, setForgot] = useState(false);
+  if (forgot) return <Forgot company={company} userId={userId} onBack={() => setForgot(false)} />;
   return (
     <div className="app">
       <div className="hero">
@@ -41,6 +46,7 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
           <label className="f grow">{t("pin")}<input name="password" type={show ? "text" : "password"} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
           <button type="button" className="btn ghost" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t("hidePwd") : t("showPwd")}</button></div>
         <button className="btn block big" type="submit" style={{ marginTop: 14 }} disabled={!company.trim() || !userId.trim() || !pw || busy}><LogIn aria-hidden /> {t("enter")}</button>
+        <button type="button" className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setForgot(true)}>{lang === "ta" ? "கடவுச்சொல் மறந்துவிட்டதா?" : "Forgot password?"}</button>
         <a className="muted" style={{ display: "block", textAlign: "center", marginTop: 16, padding: 10 }} href="/">← {t("backSite")}</a>
       </form>
     </div>
@@ -57,6 +63,17 @@ function ChangePassword() {
         <label className="f">{t("newPassword")}<input type="password" autoComplete="new-password" value={n} onChange={(e) => setN(e.target.value)} /><span className="muted">{t("pwdHelp")}</span></label>
         <button className="btn go block" style={{ marginTop: 10 }} type="submit" disabled={!o || n.length < 6}>{t("save")}</button></div></form>
   );
+}
+
+function MustChange({ me, onDone }: { me: Me; onDone: () => void }) {
+  const [lang] = useLang(); const ta = lang === "ta"; const [o, setO] = useState(""); const [n, setN] = useState(""); const [err, setErr] = useState<string | null>(null);
+  const save = async (e: React.FormEvent) => { e.preventDefault(); setErr(null); try { await api.post("/api/auth/change-password", { old_password: o, new_password: n }); onDone(); } catch (x) { setErr(x instanceof ApiErr ? x.message : "Error"); } };
+  return (<div className="app"><Top title={me.business.name} sub={me.user.display_name} /><form className="page" onSubmit={save}><Err msg={err} />
+    <div className="card"><h2><KeyRound aria-hidden size={22} /> {ta ? "உங்கள் சொந்த கடவுச்சொல்லை வைக்கவும்" : "Choose your own password"}</h2>
+      <div className="muted">{ta ? "கொடுக்கப்பட்டது தற்காலிகம். புதியது குறைந்தது 6 எழுத்து." : "The one you were given is temporary. The new one needs at least 6 characters."}</div>
+      <label className="f">{ta ? "தற்போதைய (தற்காலிக) கடவுச்சொல்" : "Temporary password"}<input type="password" autoComplete="current-password" value={o} onChange={(e) => setO(e.target.value)} /></label>
+      <label className="f">{ta ? "புதிய கடவுச்சொல்" : "New password"}<input type="password" autoComplete="new-password" value={n} onChange={(e) => setN(e.target.value)} /></label>
+      <button className="btn go block" type="submit" disabled={!o || n.length < 6}>{ta ? "சேமி" : "Save"}</button></div></form></div>);
 }
 
 type Tab = { hash: string; icon: typeof Store; label: string; show: boolean };
@@ -77,6 +94,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") && !has("user.manage") },
     { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") && field },
     { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !simple && !has("user.manage") },
+    { hash: "#/reports", icon: BarChart3, label: t("reports"), show: has("report.view") || has("report.own_only") },
     { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
   ].filter((x) => x.show);
   const first = field ? "#/today" : tabs[0]?.hash ?? "#/today";
@@ -96,6 +114,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "approvals") body = <Approvals />;
   else if (a === "dues") body = <Dues />;
   else if (a === "staff") body = <Staff me={me} />;
+  else if (a === "reports") body = <Reports />;
   else if (a === "today") body = <Shops me={me} />;
   else { go(first); body = null; }
   const active = tabs.find((x) => x.hash.slice(2) === a)?.hash;
@@ -116,13 +135,16 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
 
 function App() {
   const isApp = location.pathname === "/portal" || location.pathname.startsWith("/portal/");
+  const isShop = location.pathname === "/shop" || location.pathname.startsWith("/shop/");
   const payToken = location.pathname.startsWith("/pay/") ? location.pathname.split("/")[2] : null;
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const load = useCallback(() => { api.get<Me>("/api/me").then(setMe).catch(() => setMe(null)); }, []);
   useEffect(() => { if (!payToken && isApp) load(); }, [load, payToken, isApp]);
   if (payToken) return <PayPage token={payToken} />;
+  if (isShop) return <ShopPortal />;
   if (!isApp) return <Site />;
   if (me === undefined) return null;
+  if (me?.user.must_change_password) return <MustChange me={me} onDone={() => { load(); }} />;
   return me ? <Shell me={me} onOut={() => { setMe(null); location.hash = ""; }} /> : <Login onDone={(m) => { setMe(m); location.hash = ""; }} />;
 }
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

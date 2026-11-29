@@ -79,3 +79,117 @@ test("Badri day with only the three groups: Office takes stock and packs, Field 
   assert.equal((await field.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "Y", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 1, damaged_pcs: 0, rate_paise: 1 }] })).status, 403);
   assert.equal((await field.getRaw("/api/users")).status, 403);
 });
+
+import { setProviders } from "../src/notify.js";
+
+test("The shop signs in with its mobile number and PIN, sees only its own account, asks for goods, and says yes or no to a delivery and a payment", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI), office = await login(app, "office", "Pq48wzn6", BADRI), field = await login(app, "vijay", "Ab52nrw8", BADRI);
+  const shops = await field.get("/api/retailers"); const shop = shops[0].id, other = shops[1].id;
+  assert.equal((await field.post(`/api/retailers/${shop}/shop-access`)).status, 403, "only the office gives a shop its PIN");
+  assert.equal((await office.post(`/api/retailers/${shop}/shop-access`)).status, 400, "a shop with no mobile number cannot get a PIN");
+  await owner.patch(`/api/retailers/${shop}`, { phone: "9876501234" }); await owner.patch(`/api/retailers/${other}`, { phone: "9876505678" });
+  const acc = await office.post(`/api/retailers/${shop}/shop-access`); assert.equal(acc.status, 200, JSON.stringify(acc.body)); assert.match(acc.body.pin, /^\d{6}$/);
+  const shopLogin = async (phone: string, pin: string) => app.inject({ method: "POST", url: "/api/public/shop/login", payload: { company: "badri traders", phone, pin } });
+  assert.equal((await shopLogin("9876501234", "000000")).statusCode, 401);
+  const ok = await shopLogin("9876501234", acc.body.pin); assert.equal(ok.statusCode, 200);
+  const token = ok.json().token; const as = (method: string, url: string, payload?: any) => app.inject({ method: method as any, url, payload, headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await as("GET", "/api/retailers")).statusCode, 401, "a shop session is not a staff session");
+  assert.equal((await app.inject({ method: "GET", url: "/api/public/shop/me" })).statusCode, 401);
+  // stock goes in, the shop's order is taken and billed by staff, then delivered
+  const sup = (await owner.get("/api/suppliers"))[0].id, stock = await owner.get("/api/stock"), prod = stock[0].product_id ?? stock[0].id;
+  assert.equal((await office.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "PA/9", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 50, damaged_pcs: 0, rate_paise: 1000 }] })).status, 201);
+  const prods = (await as("GET", "/api/public/shop/products")).json(); assert.equal(prods.length, 27);
+  const req = await as("POST", "/api/public/shop/orders", { lines: [{ product_id: prod, qty_pcs: 6 }] }); assert.equal(req.statusCode, 201, req.body);
+  assert.equal((await owner.get("/api/orders?status=all")).find((o: any) => o.order_no === req.json().order_no).status, "New", "the office confirms a shop's request before stock is set aside");
+  const o = (await owner.get("/api/orders?status=all"))[0];
+  assert.equal((await office.post(`/api/orders/${o.id}/confirm`)).status, 200);
+  const p = await office.post(`/api/orders/${o.id}/pack`, {}); assert.equal(p.status, 201, JSON.stringify(p.body));
+  const st1 = (await as("GET", "/api/public/shop/statement")).json(); assert.ok(st1.balance_paise > 0); assert.equal(st1.bills.length, 1);
+  assert.equal((await as("POST", `/api/public/shop/bills/${p.body.invoice_id}/confirm`, { agreed: true })).statusCode, 409, "not delivered yet");
+  const pend = await field.get("/api/deliveries/pending");
+  assert.equal((await field.post(`/api/invoices/${p.body.invoice_id}/delivery`, { lines: [{ invoice_line_id: pend[0].lines[0].id, short_pcs: 0 }], receiver_name: "Shop" })).status, 200);
+  assert.equal((await as("POST", `/api/public/shop/bills/${p.body.invoice_id}/confirm`, { agreed: false })).statusCode, 400, "a no needs a reason");
+  assert.equal((await as("POST", `/api/public/shop/bills/${p.body.invoice_id}/confirm`, { agreed: true })).statusCode, 200);
+  assert.equal((await as("POST", `/api/public/shop/bills/${p.body.invoice_id}/confirm`, { agreed: false, note: "x" })).statusCode, 409, "answered once");
+  // cash is taken; the shop says it did not pay that much
+  const rc = await field.post("/api/receipts", { client_op_id: "shop-e2e-0001", retailer_id: shop, amount_paise: 5000, mode: "Cash" }); assert.equal(rc.status, 201);
+  const st2 = (await as("GET", "/api/public/shop/statement")).json(); assert.equal(st2.receipts.length, 1);
+  assert.equal((await as("POST", `/api/public/shop/receipts/${rc.body.id}/confirm`, { agreed: false, note: "I gave 4000" })).statusCode, 200);
+  const no = await owner.get("/api/shop-confirmations?only_no=true"); assert.equal(no.length, 1); assert.equal(no[0].note, "I gave 4000");
+  // another shop's records are out of reach
+  const orc = await field.post("/api/receipts", { client_op_id: "shop-e2e-0002", retailer_id: other, amount_paise: 100, mode: "Cash" });
+  assert.equal(other === shop || (orc.status === 201 && (await as("POST", `/api/public/shop/receipts/${orc.body.id}/confirm`, { agreed: true })).statusCode === 404), true, "a shop cannot answer for another shop");
+  // five wrong PINs lock it
+  for (let i = 0; i < 5; i++) await shopLogin("9876501234", "999999");
+  assert.equal((await shopLogin("9876501234", acc.body.pin)).statusCode, 423);
+  // the office can cut the shop's access
+  await owner.post(`/api/retailers/${shop}/shop-access/revoke`);
+  assert.equal((await as("GET", "/api/public/shop/me")).statusCode, 401);
+});
+
+test("Forgot password: a code goes only to a saved email, works once, and a wrong code never opens the door; a new person must choose their own password", async () => {
+  const { db, app } = await setup();
+  const sent: any[] = []; setProviders({ email: async (m) => { sent.push(m); return "m1"; } });
+  try {
+    await loadBadri(app, db, SPEC);
+    const owner = await login(app, "owner", "Xk39mtq7", BADRI);
+    const post = (url: string, payload: any) => app.inject({ method: "POST", url, payload });
+    const body = { company: BADRI, user_id: "vijay" };
+    assert.equal((await post("/api/auth/forgot", body)).statusCode, 200); assert.equal(sent.length, 0, "no email saved: nothing is sent, and the answer does not say so");
+    const v = (await owner.get("/api/users")).find((u: any) => u.login_id === "vijay");
+    assert.equal((await owner.put(`/api/contacts/user/${v.id}`, { email: "vijay@example.com", language: "both", email_on: true, whatsapp_on: false })).status, 200);
+    await post("/api/auth/forgot", body); await new Promise((r) => setTimeout(r, 50));
+    const { deliver } = await import("../src/notify.js"); await deliver(db);
+    assert.equal(sent.length, 1); const code = /(\d{6})/.exec(sent[0].text)![1];
+    const reset = (c: string, pw = "NewPass#2026") => post("/api/auth/reset", { ...body, code: c, new_password: pw });
+    assert.equal((await reset(code === "000000" ? "000001" : "000000")).statusCode, 400);
+    assert.equal((await reset(code, "123456")).statusCode, 400, "a weak password is refused");
+    assert.equal((await reset(code)).statusCode, 200);
+    assert.equal((await reset(code, "Another#2026")).statusCode, 400, "a code works once");
+    assert.equal((await post("/api/auth/login", { company: BADRI, user_id: "vijay", password: "Ab52nrw8" })).statusCode, 401);
+    assert.equal((await post("/api/auth/login", { company: BADRI, user_id: "vijay", password: "NewPass#2026" })).statusCode, 200);
+    // a new person is told to choose a password
+    const n = await owner.post("/api/users", { phone: "9123456780", display_name: "New", roles: ["Auditor"], email: "n@example.com" });
+    const r = await post("/api/auth/login", { company: BADRI, user_id: "9123456780", password: n.body.temporary_password });
+    assert.equal(r.json().user.must_change_password, 1);
+    const blocked = await app.inject({ method: "GET", url: "/api/stock", headers: { authorization: `Bearer ${r.json().token}` } });
+    assert.equal(blocked.statusCode, 403); assert.equal(blocked.json().error, "must_change_password");
+  } finally { setProviders({}); }
+});
+
+test("Reports show real figures with role limits, export as CSV, and the owner is warned about stock about to expire, once a day", async () => {
+  const { db, app } = await setup();
+  const sent: any[] = []; setProviders({ email: async (m) => { sent.push(m); return "m"; } });
+  try {
+    await loadBadri(app, db, SPEC);
+    const owner = await login(app, "owner", "Xk39mtq7", BADRI), office = await login(app, "office", "Pq48wzn6", BADRI), field = await login(app, "vijay", "Ab52nrw8", BADRI), audit = await login(app, "auditor", "Gh81mnp5", BADRI);
+    await owner.put("/api/contacts/me", { email: "owner@example.com", language: "both", email_on: true, whatsapp_on: false });
+    const sup = (await owner.get("/api/suppliers"))[0].id, stock = await owner.get("/api/stock"), prod = stock[0].product_id ?? stock[0].id, shop = (await field.get("/api/retailers"))[0].id;
+    const soon = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+    assert.equal((await office.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "PA/5", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 40, damaged_pcs: 0, rate_paise: 1000, batch_no: "B1", expiry_date: soon }] })).status, 201);
+    const o = await field.post("/api/orders", { retailer_id: shop, lines: [{ product_id: prod, qty_pcs: 10, rate_paise: 1200 }] });
+    const p = await office.post(`/api/orders/${o.body.id}/pack`, {}); assert.equal(p.status, 201);
+    assert.equal((await field.post("/api/receipts", { client_op_id: "rep-0001", retailer_id: shop, amount_paise: 3000, mode: "Cash" })).status, 201);
+    const list = await owner.get("/api/reports"); assert.ok(list.length >= 11);
+    const sales = await owner.get("/api/reports/sales_by_shop"); assert.equal(sales.rows.length, 1); assert.equal(sales.totals.total_paise, p.body.total_paise);
+    assert.equal((await owner.get("/api/reports/gst_summary")).rows.length, 1);
+    const cm = await owner.get("/api/reports/collections_by_mode"); assert.equal(cm.rows[0].mode, "Cash"); assert.equal(cm.totals.total_paise, 3000);
+    assert.equal((await owner.get("/api/reports/dues_aging")).rows[0].total_paise, p.body.total_paise - 0, "ageing counts bills, not unallocated cash");
+    const ex = await owner.get("/api/reports/near_expiry"); assert.equal(ex.rows[0].pcs, 30); assert.equal(ex.rows[0].days_left <= 21, true);
+    assert.equal((await owner.get("/api/reports/stock_on_hand")).rows.find((r: any) => r.on_hand === 30) != null, true);
+    // role limits: the salesman sees only his own sales and collections; the auditor sees all but cannot export
+    assert.deepEqual((await field.get("/api/reports")).map((r: any) => r.code).sort(), ["collections_by_mode", "sales_by_shop"]);
+    assert.equal((await field.getRaw("/api/reports/dues_aging")).status, 403);
+    assert.equal((await field.get("/api/reports/sales_by_shop")).totals.total_paise, p.body.total_paise);
+    assert.equal((await audit.getRaw("/api/reports/sales_by_shop")).status, 200); assert.equal((await audit.getRaw("/api/reports/sales_by_shop?format=csv")).status, 200, "the auditor may export");
+    assert.equal((await field.getRaw("/api/reports/sales_by_shop?format=csv")).status, 403);
+    const csv = await app.inject({ method: "GET", url: "/api/reports/sales_by_shop?format=csv", headers: { authorization: `Bearer ${owner.token}` } });
+    assert.match(csv.headers["content-type"] as string, /text\/csv/); assert.match(csv.body, /Shop,Village,Bills,Sales/);
+    // expiry email: once per day
+    const { expiryAlerts } = await import("../src/routes/reports.js"); const { deliver } = await import("../src/notify.js");
+    expiryAlerts(db); expiryAlerts(db); await deliver(db);
+    assert.equal(sent.filter((m) => /expire/i.test(m.text)).length, 1);
+  } finally { setProviders({}); }
+});

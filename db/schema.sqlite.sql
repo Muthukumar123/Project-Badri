@@ -141,11 +141,13 @@ CREATE TABLE app_user (
   failed_pin_count INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT NULL,
   status TEXT NOT NULL DEFAULT 'Active',
+  must_change_password INTEGER NOT NULL DEFAULT 0,
   last_login_at TEXT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   CONSTRAINT ck_app_user_preferred_language CHECK (preferred_language IN ('ta','en')),
   CONSTRAINT ck_app_user_ui_mode CHECK (ui_mode IN ('Simple','Standard')),
   CONSTRAINT ck_app_user_status CHECK (status IN ('Active','Disabled')),
+  CONSTRAINT ck_app_user_must_change_password CHECK (must_change_password IN (0,1)),
   CONSTRAINT fk_app_user_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
   CONSTRAINT uq_app_user_tid UNIQUE (tenant_id, id),
   CONSTRAINT uq_app_user_1 UNIQUE (tenant_id, login_phone),
@@ -323,6 +325,8 @@ CREATE TABLE retailer_access (
   token_hash TEXT NULL,
   expires_at TEXT NULL,
   last_used_at TEXT NULL,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT NULL,
   status TEXT NOT NULL DEFAULT 'Active',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   CONSTRAINT ck_retailer_access_status CHECK (status IN ('Active','Revoked')),
@@ -1106,6 +1110,47 @@ CREATE UNIQUE INDEX uq_contact_pref_2 ON contact_pref (tenant_id, retailer_id) W
 CREATE UNIQUE INDEX uq_contact_pref_3 ON contact_pref (tenant_id, user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX ix_contact_pref_fk_retailer_id ON contact_pref (tenant_id, retailer_id);
 CREATE INDEX ix_contact_pref_fk_user_id ON contact_pref (tenant_id, user_id);
+
+-- A shop's own yes or no from its sign-in: the goods reached it, or it did pay
+CREATE TABLE shop_confirmation (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  retailer_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  invoice_id TEXT NULL,
+  receipt_id TEXT NULL,
+  agreed INTEGER NOT NULL,
+  note TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT ck_shop_confirmation_kind CHECK (kind IN ('Delivery','Payment')),
+  CONSTRAINT ck_shop_confirmation_agreed CHECK (agreed IN (0,1)),
+  CONSTRAINT fk_shop_confirmation_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_shop_confirmation_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_shop_confirmation_retailer_id FOREIGN KEY (tenant_id, retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_shop_confirmation_invoice_id FOREIGN KEY (tenant_id, invoice_id) REFERENCES sales_invoice (tenant_id, id),
+  CONSTRAINT fk_shop_confirmation_receipt_id FOREIGN KEY (tenant_id, receipt_id) REFERENCES receipt (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_shop_confirmation_1 ON shop_confirmation (tenant_id, kind, invoice_id) WHERE invoice_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_shop_confirmation_2 ON shop_confirmation (tenant_id, receipt_id) WHERE receipt_id IS NOT NULL;
+CREATE INDEX ix_shop_confirmation_fk_retailer_id ON shop_confirmation (tenant_id, retailer_id);
+CREATE INDEX ix_shop_confirmation_fk_invoice_id ON shop_confirmation (tenant_id, invoice_id);
+CREATE INDEX ix_shop_confirmation_fk_receipt_id ON shop_confirmation (tenant_id, receipt_id);
+
+-- A one-time code emailed to a staff member who forgot their password
+CREATE TABLE password_reset (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  used_at TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT fk_password_reset_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_password_reset_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_password_reset_user_id FOREIGN KEY (tenant_id, user_id) REFERENCES app_user (tenant_id, id)
+);
+CREATE INDEX ix_password_reset_fk_user_id ON password_reset (tenant_id, user_id);
 
 -- Every confirmation we try to send by email or WhatsApp, and what happened to it
 CREATE TABLE message_out (

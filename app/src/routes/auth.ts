@@ -2,7 +2,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError, audit, bad, ctxOf, need, notFound, type Ctx } from "../core.js";
 import { uid, nowIso } from "../db.js";
+import { createHash, randomInt } from "node:crypto";
 import { hashPassword, normName, randomPassword, signSession, verifyPassword, weakPassword } from "../security.js";
+import { notify } from "../notify.js";
 import { ROLES } from "../permissions.js";
 import type { AppOpts } from "../app.js";
 
@@ -38,6 +40,38 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     return { token, ...profile(db, u.tenant_id, u.id) };
   });
 
+  // ---- forgot password: a 6-digit code goes to the email saved for that person. The answer never says whether the person exists. ----
+  const codeHash = (userId: string, code: string) => createHash("sha256").update(`${userId}:${code}`).digest("hex");
+  const tight = { config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } };
+  app.post("/api/auth/forgot", tight, async (req) => {
+    const b = z.object({ company: z.string().min(1).max(120), user_id: z.string().min(1).max(60) }).parse(req.body);
+    const u = db.prepare(`SELECT u.id, u.tenant_id FROM app_user u JOIN tenant t ON t.id=u.tenant_id WHERE lower(trim(t.name))=? AND t.status='Active' AND u.login_id=? AND u.status='Active'`).get(normName(b.company), b.user_id.trim().toLowerCase()) as any;
+    const mail = u && (db.prepare("SELECT email FROM contact_pref WHERE tenant_id=? AND user_id=? AND email IS NOT NULL AND email_on=1").get(u.tenant_id, u.id) as any)?.email;
+    if (u && mail) {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      db.prepare("INSERT INTO password_reset (id, tenant_id, user_id, code_hash, expires_at) VALUES (?,?,?,?,?)").run(uid(), u.tenant_id, u.id, codeHash(u.id, code), new Date(Date.now() + 15 * 60e3).toISOString());
+      notify(db, u.tenant_id, "reset_code", uid(), { code }, { userIds: [u.id] }, "Email");
+    }
+    return { ok: true, message: "If this user has an email saved, a code has been sent to it. If not, ask the owner to reset your password." };
+  });
+
+  app.post("/api/auth/reset", tight, async (req) => {
+    const b = z.object({ company: z.string().min(1).max(120), user_id: z.string().min(1).max(60), code: z.string().regex(/^\d{6}$/), new_password: z.string().max(64) }).parse(req.body);
+    const wrong = new ApiError(400, "bad_code", "That code is wrong or has expired. Ask for a new one");
+    const u = db.prepare(`SELECT u.id, u.tenant_id, u.login_id i, u.login_phone p FROM app_user u JOIN tenant t ON t.id=u.tenant_id WHERE lower(trim(t.name))=? AND t.status='Active' AND u.login_id=? AND u.status='Active'`).get(normName(b.company), b.user_id.trim().toLowerCase()) as any;
+    if (!u) throw wrong;
+    const r = db.prepare("SELECT id, code_hash, tries FROM password_reset WHERE user_id=? AND used_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1").get(u.id, nowIso()) as any;
+    if (!r || r.tries >= 5) throw wrong;
+    if (r.code_hash !== codeHash(u.id, b.code)) { db.prepare("UPDATE password_reset SET tries=tries+1 WHERE id=?").run(r.id); throw wrong; }
+    const w = weakPassword(b.new_password, u.i, u.p); if (w) throw bad("weak_password", w);
+    db.transaction(() => {
+      db.prepare("UPDATE password_reset SET used_at=? WHERE id=?").run(nowIso(), r.id);
+      db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0, locked_until=NULL, must_change_password=0 WHERE id=?").run(hashPassword(b.new_password), u.id);
+      db.prepare("UPDATE device SET status='Revoked' WHERE user_id=?").run(u.id);
+    })();
+    return { ok: true };
+  });
+
   app.post("/api/auth/logout", async (req, reply) => {
     const c = ctxOf(req);
     db.prepare("UPDATE device SET status='Revoked' WHERE id=?").run(c.deviceId);
@@ -53,7 +87,7 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     const u = db.prepare("SELECT login_id i, login_phone p, pin_hash h FROM app_user WHERE id=?").get(c.userId) as any;
     if (!verifyPassword(b.old_password, u.h)) throw new ApiError(401, "bad_password", "Old password is wrong");
     const w = weakPassword(b.new_password, u.i, u.p); if (w) throw bad("weak_password", w);
-    db.prepare("UPDATE app_user SET pin_hash=? WHERE id=?").run(hashPassword(b.new_password), c.userId);
+    db.prepare("UPDATE app_user SET pin_hash=?, must_change_password=0 WHERE id=?").run(hashPassword(b.new_password), c.userId);
     audit(c, "user.password_changed", "app_user", c.userId, null, null);
     return { ok: true };
   });
@@ -63,12 +97,13 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     const c = ctxOf(req); need(c, "user.manage");
     const rows = db.prepare("SELECT id, login_id, login_phone, display_name, display_name_ta, ui_mode, preferred_language, status, last_login_at FROM app_user WHERE tenant_id=? ORDER BY display_name").all(c.tenantId) as any[];
     const roles = db.prepare("SELECT user_id, role FROM user_role WHERE tenant_id=?").all(c.tenantId) as any[];
-    return rows.map((r) => ({ ...r, roles: roles.filter((x) => x.user_id === r.id).map((x) => x.role) }));
+    const mails = db.prepare("SELECT user_id, email FROM contact_pref WHERE tenant_id=? AND user_id IS NOT NULL").all(c.tenantId) as any[];
+    return rows.map((r) => ({ ...r, email: mails.find((m) => m.user_id === r.id)?.email ?? null, roles: roles.filter((x) => x.user_id === r.id).map((x) => x.role) }));
   });
 
   app.post("/api/users", async (req, reply) => {
     const c = ctxOf(req); need(c, "user.manage");
-    const b = z.object({ user_id: loginId.optional(), phone, display_name: z.string().min(1).max(100), display_name_ta: z.string().max(100).optional(), roles: z.array(z.enum(ROLES)).min(1), ui_mode: z.enum(["Simple", "Standard"]).optional() }).parse(req.body);
+    const b = z.object({ user_id: loginId.optional(), phone, display_name: z.string().min(1).max(100), display_name_ta: z.string().max(100).optional(), roles: z.array(z.enum(ROLES)).min(1), ui_mode: z.enum(["Simple", "Standard"]).optional(), email: z.string().trim().toLowerCase().email().max(200).optional() }).parse(req.body);
     if (b.roles.includes("Owner") && !c.roles.includes("Owner")) throw new ApiError(403, "forbidden", "Only an owner can add an owner");
     const mode = b.ui_mode ?? (b.roles.every((r) => ["Delivery", "Packer"].includes(r)) ? "Simple" : "Standard");
     const pw = randomPassword(mode === "Simple");
@@ -76,8 +111,9 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     const lid = b.user_id ?? b.phone;
     try {
       db.transaction(() => {
-        db.prepare("INSERT INTO app_user (id, tenant_id, login_id, login_phone, display_name, display_name_ta, ui_mode, pin_hash) VALUES (?,?,?,?,?,?,?,?)").run(id, c.tenantId, lid, b.phone, b.display_name, b.display_name_ta ?? null, mode, hashPassword(pw));
+        db.prepare("INSERT INTO app_user (id, tenant_id, login_id, login_phone, display_name, display_name_ta, ui_mode, pin_hash, must_change_password) VALUES (?,?,?,?,?,?,?,?,1)").run(id, c.tenantId, lid, b.phone, b.display_name, b.display_name_ta ?? null, mode, hashPassword(pw));
         for (const r of b.roles) db.prepare("INSERT INTO user_role (tenant_id, user_id, role) VALUES (?,?,?)").run(c.tenantId, id, r);
+        if (b.email) db.prepare("INSERT INTO contact_pref (id, tenant_id, user_id, email, language, email_on, whatsapp_on) VALUES (?,?,?,?,'both',1,0)").run(uid(), c.tenantId, id, b.email);
         audit(c, "user.created", "app_user", id, null, { user_id: lid, phone: b.phone, roles: b.roles, ui_mode: mode });
       })();
     } catch (e: any) { if (String(e.code).startsWith("SQLITE_CONSTRAINT")) throw new ApiError(409, "user_exists", "This user ID or phone number is already a user"); throw e; }
@@ -91,7 +127,7 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     const u = db.prepare("SELECT ui_mode m FROM app_user WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
     if (!u) throw notFound("User not found");
     const pw = randomPassword(u.m === "Simple");
-    db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0, locked_until=NULL WHERE id=?").run(hashPassword(pw), id);
+    db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0, locked_until=NULL, must_change_password=1 WHERE id=?").run(hashPassword(pw), id);
     audit(c, "user.password_reset", "app_user", id, null, null);
     return { temporary_password: pw };
   });
@@ -128,7 +164,7 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
 }
 
 function profile(db: AppOpts["db"], tenantId: string, userId: string) {
-  const u = db.prepare("SELECT id, login_id, display_name, display_name_ta, ui_mode, preferred_language, login_phone FROM app_user WHERE id=?").get(userId) as any;
+  const u = db.prepare("SELECT id, login_id, display_name, display_name_ta, ui_mode, preferred_language, login_phone, must_change_password FROM app_user WHERE id=?").get(userId) as any;
   const t = db.prepare("SELECT id, name, district FROM tenant WHERE id=?").get(tenantId) as any;
   const roles = (db.prepare("SELECT role FROM user_role WHERE tenant_id=? AND user_id=?").all(tenantId, userId) as any[]).map((r) => r.role);
   const perms = (db.prepare(`SELECT DISTINCT permission_code c FROM role_permission WHERE tenant_id=? AND allowed=1 AND role IN (${roles.map(() => "?").join(",")})`).all(tenantId, ...roles) as any[]).map((r) => r.c);

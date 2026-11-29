@@ -11,10 +11,15 @@ export async function setup() {
   return { db, app };
 }
 
-export async function login(app: FastifyInstance, userId: string, password: string, company = "Pilot Traders"): Promise<Client> {
+export async function login(app: FastifyInstance, userId: string, password: string, company = "Pilot Traders", keepTemporary = false): Promise<Client> {
   const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company, user_id: userId, password } });
   if (r.statusCode !== 200) throw new Error(`login failed ${r.statusCode} ${r.body}`);
   const token = r.json().token as string;
+  // A person with a temporary password must choose their own first. The tests that are not about that step do it here, keeping the same password afterwards is not allowed, so they use it for the first call only.
+  if (!keepTemporary && r.json().user?.must_change_password) {
+    const keep = await app.inject({ method: "POST", url: "/api/auth/change-password", payload: { old_password: password, new_password: password + "Zq7" }, headers: { authorization: `Bearer ${token}` } });
+    if (keep.statusCode !== 200) throw new Error(`password change failed ${keep.statusCode} ${keep.body}`);
+  }
   const call = async (method: string, url: string, payload?: any, headers: Record<string, string> = {}) => {
     const res = await app.inject({ method: method as any, url, payload, headers: { authorization: `Bearer ${token}`, ...headers } });
     let body: any = null; try { body = res.json(); } catch { body = res.body; }

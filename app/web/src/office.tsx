@@ -119,12 +119,17 @@ type Group = keyof typeof GROUPS;
 const groupOf = (roles: string[]): string => roles.includes("Owner") ? "Owner" : (Object.keys(GROUPS) as Group[]).find((g) => GROUPS[g].roles.some((r) => roles.includes(r))) ?? "";
 export function Staff({ me }: { me: Me }) {
   const t = useT(); const [lang] = useLang(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null); const [shown, setShown] = useState<string | null>(null);
-  const [f, setF] = useState({ uid: "", phone: "", name: "", role: "Field" });
+  const [f, setF] = useState({ uid: "", phone: "", name: "", role: "Field", email: "" });
   const load = () => api.get<any[]>("/api/users").then(setRows).catch((e) => setErr(msg(e)));
   useEffect(() => { load(); }, []);
   const roleLabel = (r: string) => t(("role" + r) as any);
-  const add = async () => { setErr(null); try { const r = await api.post<{ user_id: string; temporary_password: string }>("/api/users", { user_id: f.uid.trim() || undefined, phone: f.phone, display_name: f.name, roles: [...GROUPS[f.role as Group].roles] }); setShown(`${f.name} · ${t("userId")}: ${r.user_id} · ${r.temporary_password}`); setF({ uid: "", phone: "", name: "", role: "Field" }); load(); } catch (e) { setErr(msg(e)); } };
+  const add = async () => { setErr(null); try { const r = await api.post<{ user_id: string; temporary_password: string }>("/api/users", { user_id: f.uid.trim() || undefined, phone: f.phone, display_name: f.name, roles: [...GROUPS[f.role as Group].roles], email: f.email.trim() || undefined }); setShown(`${f.name} · ${t("userId")}: ${r.user_id} · ${r.temporary_password}`); setF({ uid: "", phone: "", name: "", role: "Field", email: "" }); load(); } catch (e) { setErr(msg(e)); } };
   const reset = async (id: string, name: string) => { try { const r = await api.post<{ temporary_password: string }>(`/api/users/${id}/reset-password`); setShown(`${name}: ${r.temporary_password}`); } catch (e) { setErr(msg(e)); } };
+  const saveEmail = async (u: any) => {
+    const v = window.prompt(lang === "ta" ? `${u.display_name} மின்னஞ்சல்` : `Email for ${u.display_name}`, u.email ?? "");
+    if (v === null) return;
+    try { await api.put(`/api/contacts/user/${u.id}`, { email: v.trim() || null, language: "both", email_on: true, whatsapp_on: false }); load(); } catch (e) { setErr(msg(e)); }
+  };
   const toggle = async (u: any) => { try { await api.patch(`/api/users/${u.id}`, { status: u.status === "Active" ? "Disabled" : "Active" }); load(); } catch (e) { setErr(msg(e)); } };
   return (
     <div className="page"><Err msg={err} />
@@ -134,11 +139,13 @@ export function Staff({ me }: { me: Me }) {
         <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="f">{t("userIdOpt")}<input autoCapitalize="none" autoCorrect="off" value={f.uid} onChange={(e) => setF({ ...f, uid: e.target.value.replace(/\s/g, "") })} /></label>
         <label className="f">{t("phone")}<input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "") })} /></label>
+        <label className="f">{lang === "ta" ? "மின்னஞ்சல் (எச்சரிக்கைகளுக்கும் கடவுச்சொல் மீட்புக்கும்)" : "Email (for alerts and password reset)"}<input type="email" autoCapitalize="none" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label className="f">{t("role")}<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(GROUPS) as Group[]).map((g) => <option key={g} value={g}>{lang === "ta" ? GROUPS[g].ta : GROUPS[g].en}</option>)}</select><span className="muted">{lang === "ta" ? GROUPS[f.role as Group].noteTa : GROUPS[f.role as Group].noteEn}</span></label>
         <button className="btn go block" style={{ marginTop: 10 }} disabled={f.phone.length !== 10 || !f.name} onClick={add}>{t("save")}</button></div>
       {!rows && <Loading />}
-      {rows?.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.display_name}</b><div className="muted">{u.login_id} · {u.login_phone} · {groupOf(u.roles) === "Owner" ? roleLabel("Owner") : (GROUPS[groupOf(u.roles) as Group]?.[lang === "ta" ? "ta" : "en"] ?? "")}{u.status !== "Active" ? (lang === "ta" ? " · முடக்கம்" : " · disabled") : ""}</div></div>
+      {rows?.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.display_name}</b><div className="muted">{u.login_id} · {u.login_phone} · {groupOf(u.roles) === "Owner" ? roleLabel("Owner") : (GROUPS[groupOf(u.roles) as Group]?.[lang === "ta" ? "ta" : "en"] ?? "")}{u.status !== "Active" ? (lang === "ta" ? " · முடக்கம்" : " · disabled") : ""}<br />{u.email ?? (lang === "ta" ? "மின்னஞ்சல் இல்லை" : "no email")}</div></div>
         {u.status === "Disabled" && <span className="pill stop">{t("disable")}</span>}
+        <button className="btn ghost" aria-label="email" onClick={() => saveEmail(u)}>@</button>
         <button className="btn ghost" aria-label={t("resetPassword")} onClick={() => reset(u.id, u.display_name)}><KeyRound aria-hidden /></button>
         {u.id !== me.user.id && <button className="btn ghost" onClick={() => toggle(u)}>{u.status === "Active" ? t("disable") : t("enable")}</button>}</div>)}
     </div>

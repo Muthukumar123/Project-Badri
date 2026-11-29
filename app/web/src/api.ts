@@ -27,7 +27,7 @@ export const toPaise = (text: string) => {
 export const typed = (text: string) => { if (!text) return "₹"; const [i, d] = text.split("."); return "₹" + new Intl.NumberFormat("en-IN").format(Number(i || "0")) + (d !== undefined ? "." + d : ""); };
 export const newOp = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
 
-export interface Me { user: { id: string; display_name: string; display_name_ta: string | null; ui_mode: "Simple" | "Standard"; preferred_language: string }; business: { id: string; name: string }; roles: string[]; permissions: string[]; subscription?: { status: string; trial_ends_at: string | null } | null }
+export interface Me { user: { id: string; display_name: string; display_name_ta: string | null; ui_mode: "Simple" | "Standard"; preferred_language: string; must_change_password?: number }; business: { id: string; name: string }; roles: string[]; permissions: string[]; subscription?: { status: string; trial_ends_at: string | null } | null }
 export interface Visit { visit_id: string; retailer_id: string; code: string; name: string; name_ta: string | null; village: string | null; landmark: string | null; phone: string | null; status: string; billed_paise: number; collected_paise: number; cleared_paise: number; shop_balance_paise?: number; order_count: number }
 
 export const fmtDate = (d: string) => `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}`;

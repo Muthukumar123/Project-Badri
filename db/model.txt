@@ -95,6 +95,7 @@ table app_user "A person who signs in: owner, accounts, salesman, warehouse, dri
   failed_pin_count int default=0
   locked_until ts null
   status enum(Active|Disabled) default='Active'
+  must_change_password bool default=0
   last_login_at ts null
   unique(tenant_id, login_phone)
   unique(tenant_id, login_id)
@@ -181,6 +182,8 @@ table retailer_access "A shop owner's own sign-in (WhatsApp link or phone code) 
   token_hash text(100) null
   expires_at ts null
   last_used_at ts null
+  failed_count int default=0
+  locked_until ts null
   status enum(Active|Revoked) default='Active'
   unique(tenant_id, phone)
 
@@ -527,6 +530,23 @@ table contact_pref "How to reach one shop or one staff member: email address, la
   check(retailer_id IS NOT NULL OR user_id IS NOT NULL)
   uniqueif(tenant_id, retailer_id | retailer_id IS NOT NULL)
   uniqueif(tenant_id, user_id | user_id IS NOT NULL)
+
+table shop_confirmation "A shop's own yes or no from its sign-in: the goods reached it, or it did pay"
+  retailer_id ref(retailer)
+  kind enum(Delivery|Payment)
+  invoice_id ref(sales_invoice) null
+  receipt_id ref(receipt) null
+  agreed bool
+  note text(300) null
+  uniqueif(tenant_id, kind, invoice_id | invoice_id IS NOT NULL)
+  uniqueif(tenant_id, receipt_id | receipt_id IS NOT NULL)
+
+table password_reset "A one-time code emailed to a staff member who forgot their password"
+  user_id ref(app_user)
+  code_hash text(100)
+  expires_at ts
+  tries int default=0
+  used_at ts null
 
 table message_out "Every confirmation we try to send by email or WhatsApp, and what happened to it"
   to_retailer_id ref(retailer) null

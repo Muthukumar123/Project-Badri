@@ -2,7 +2,7 @@ import { ContactForm } from "./messages";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, ClipboardList, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
-import { useT } from "./i18n";
+import { useLang, useT } from "./i18n";
 import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
 
 export const go = (h: string) => { location.hash = h; };
@@ -69,6 +69,22 @@ export function Shops({ me }: { me: Me }) {
 // ---------------------------------------------------------------- one shop: four big buttons
 interface Dues { balance_paise: number; received_not_cleared_paise: number; bills: { invoice_id: string; bill_no: string; due_date: string; balance_paise: number; days_overdue: number }[]; buckets: Record<string, number> }
 
+/** The office gives a shop its own sign-in: its mobile number and a six-digit PIN, shown once. */
+function ShopAccess({ id }: { id: string }) {
+  const [lang] = useLang(); const ta = lang === "ta";
+  const [st, setSt] = useState<{ enabled: boolean; phone?: string } | null>(null); const [pin, setPin] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null);
+  const load = () => api.get<{ enabled: boolean; phone?: string }>(`/api/retailers/${id}/shop-access`).then(setSt).catch(() => setSt(null));
+  useEffect(() => { load(); }, [id]);
+  const give = async () => { setErr(null); try { const r = await api.post<{ pin: string; phone: string }>(`/api/retailers/${id}/shop-access`); setPin(r.pin); load(); } catch (e) { setErr(e instanceof ApiErr ? e.message : "Error"); } };
+  return (
+    <div className="card"><h2>{ta ? "கடையின் சொந்த உள்நுழைவு" : "Shop's own sign-in"}</h2>
+      {err && <div className="err" role="alert">{err}</div>}
+      {pin && st?.phone && <div className="okbox"><div>{ta ? "கடைக்குச் சொல்லுங்கள் (இது ஒரு முறை மட்டுமே காட்டப்படும்)" : "Tell the shop (shown once)"}</div><div className="num" style={{ fontSize: 24 }}>{st.phone} · {pin}</div><div className="muted">{location.origin}/shop</div></div>}
+      <div className="muted">{st?.enabled ? (ta ? "இந்தக் கடை உள்நுழையலாம்." : "This shop can sign in.") : (ta ? "இன்னும் உள்நுழைவு இல்லை." : "Not set up yet.")}</div>
+      <button className="btn ghost block" style={{ marginTop: 8 }} onClick={give}>{st?.enabled ? (ta ? "புதிய PIN கொடு" : "Give a new PIN") : (ta ? "உள்நுழைவு கொடு" : "Give sign-in")}</button></div>
+  );
+}
+
 export function Shop({ me, id }: { me: Me; id: string }) {
   const t = useT();
   const [shop, setShop] = useState<any>(null); const [dues, setDues] = useState<Dues | null>(null); const [err, setErr] = useState<string | null>(null);
@@ -98,6 +114,7 @@ export function Shop({ me, id }: { me: Me; id: string }) {
         {can("receipt.create") && <button className="btn wait big" onClick={() => setRet(ret ? null : { amount: "", reason: "Return" })}><PackageMinus size={40} aria-hidden />{t("returned")}</button>}
         <button className="btn ghost big" onClick={closeShop}><Store size={40} aria-hidden />{t("closed")}</button>
       </div>
+      {can("retailer.write") && <ShopAccess id={id} />}
       {can("receipt.create") && <details className="card"><summary><b>{t("receiptsToShop")}</b></summary><ContactForm path={`/api/contacts/retailer/${id}`} shop /></details>}
       {sent && <div className="okbox" role="status">{t("requestSent")}</div>}
       {ret && <div className="card">

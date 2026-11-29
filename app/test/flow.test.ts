@@ -235,7 +235,8 @@ test("sign-in takes company name, user ID and password; each user has their own 
   assert.equal(sm.status, 201); assert.equal(sm.body.user_id, "vijay.s");
   assert.equal((await owner.post("/api/users", { user_id: "vijay.s", phone: "9000000065", display_name: "Dup", roles: ["Salesman"] })).status, 409, "user ID is unique in a company");
   assert.equal((await owner.post("/api/users", { user_id: "a b", phone: "9000000066", display_name: "Bad", roles: ["Salesman"] })).status, 400);
-  const vijay = await login(app, "vijay.s", sm.body.temporary_password, "Badri Traders");
+  const vijay = await login(app, "vijay.s", sm.body.temporary_password, "Badri Traders", true);
+  assert.equal((await vijay.getRaw("/api/retailers")).status, 403, "a temporary password must be changed before anything else");
   assert.equal((await vijay.post("/api/users", { phone: "9111111111", display_name: "x", roles: ["Owner"] })).status, 403, "the salesman's role does not allow adding users");
   assert.equal((await vijay.getRaw("/api/users")).status, 403);
   // Change password: old one must match, weak ones are refused, the new one works and the old one stops.

@@ -38,13 +38,13 @@ const ROLES: { who: L; does: L }[] = [
   { who: { ta: "அலுவலகம்", en: "Office" }, does: { ta: "மேலாளர், கணக்கு, காசாளர், கொள்முதல், கிடங்கு, பேக்கர்: சரக்கு வரவு, இருப்பு, பேக் செய்து பில், பணம் சரிபார்த்தல், பாக்கி.", en: "Manager, accounts, cashier, purchase, warehouse, packer: goods in, stock, packing and billing, verifying money, dues." } },
   { who: { ta: "களப் பணி", en: "Field" }, does: { ta: "விற்பனை, டெலிவரி, வசூல். தன் தெருவின் கடைகள் மட்டும். குறை/சேதம், பண ஒப்படைப்பு.", en: "Sales, delivery and collection on their own beat only. Shorts and damage, cash handover." } },
   { who: { ta: "தணிக்கையாளர்", en: "Auditor" }, does: { ta: "பார்க்க மட்டும். எதையும் மாற்ற முடியாது.", en: "View only. Cannot change anything." } },
-  { who: { ta: "கடை (வாங்குபவர்)", en: "Shop (retailer)" }, does: { ta: "ஊழியர் அல்ல. கடை தானே உள்ளே வருவது இன்னும் தயாராகவில்லை.", en: "Not staff. The shop signing in itself is not built yet." } },
+  { who: { ta: "கடை (வாங்குபவர்)", en: "Shop (retailer)" }, does: { ta: "ஊழியர் அல்ல. தன் மொபைல் எண் + PIN உடன் /shop-ல் உள்நுழைந்து பாக்கியைப் பார்க்கலாம், ஆர்டர் கேட்கலாம், சரக்கு கிடைத்ததா, பணம் கொடுத்ததா என்று ஆம்/இல்லை சொல்லலாம்.", en: "Not staff. Signs in at /shop with its mobile number and PIN: sees what it owes, asks for goods, and says yes or no to a delivery and a payment." } },
 ];
 
 const NEXT: L[] = [
   { ta: "சப்ளையர் பில்லை போட்டோ எடுத்தால் தானாகப் படித்து பதிவு (மொத்த விற்பனையாளர் பில்கள் மட்டும்)", en: "Photograph a wholesale supplier bill and have it read for you" },
   { ta: "50-க்கும் மேற்பட்ட அறிக்கைகள், பங்கு வாரியான வடிப்பான்களுடன்", en: "50+ reports with filters for each role" },
-  { ta: "கடை தானே ஆர்டர் செய்யவும், தன் கணக்கைப் பார்க்கவும்", en: "Shops placing their own orders and seeing their own statement" },
+  
   { ta: "சப்ளையருக்கு பணம் செலுத்தல் மற்றும் காலாவதி எச்சரிக்கை", en: "Supplier payments and expiry alerts" },
   { ta: "திட்டங்கள் மற்றும் சந்தா கட்டணம்", en: "Plans and subscription billing" },
 ];
@@ -69,6 +69,7 @@ const COPY = {
 export function Site() {
   const [lang] = useLang(); const c = (k: keyof typeof COPY) => COPY[k][lang]; const l = (o: L) => o[lang];
   const open = () => { location.href = "/portal"; };
+  const openShop = () => { location.href = "/shop"; };
   return (
     <div className="ws">
       <header className="ws-nav"><div className="ws-wrap ws-navin">
@@ -98,7 +99,7 @@ export function Site() {
 
       <section className="ws-wrap ws-for"><div>
         <h2><Smartphone size={26} aria-hidden /> {c("forH")}</h2><p className="ws-lead">{c("forT")}</p></div>
-        <div className="ws-cta"><div>{c("cta")}</div><button className="ws-btn" onClick={open}>{c("open")} <ArrowRight size={20} aria-hidden /></button></div>
+        <div className="ws-cta"><div>{c("cta")}</div><button className="ws-btn" onClick={open}>{c("open")} <ArrowRight size={20} aria-hidden /></button><button className="ws-btn ws-small" style={{ marginLeft: 10 }} onClick={openShop}>{lang === "ta" ? "கடைக்காரர் உள்நுழைவு" : "Shop sign-in"}</button></div>
       </section>
 
       <Help heading={<h2>{lang === "ta" ? "எப்படிப் பயன்படுத்துவது" : "How to use it"}</h2>} />

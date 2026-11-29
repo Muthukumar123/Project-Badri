@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { loadBadri } from "./badri.js";
 import { openDb } from "./db.js";
 import { startOutboxTimer } from "./notify.js";
+import { expiryAlerts } from "./routes/reports.js";
 import { provisionTenant } from "./tenant.js";
 import { weakPassword } from "./security.js";
 import { randomBytes } from "node:crypto";
@@ -33,6 +34,7 @@ if (bb && bp && bo && bpin) {
   }
 }
 startOutboxTimer(db);
+setInterval(() => { try { expiryAlerts(db); } catch (e) { console.error("Expiry alert failed:", (e as Error).message); } }, 6 * 3600e3).unref();
 const here = dirname(fileURLToPath(import.meta.url));
 const app = await buildApp({ db, secret, production, webRoot: process.env.WEB_ROOT ?? join(here, "../public") });
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: "0.0.0.0" });

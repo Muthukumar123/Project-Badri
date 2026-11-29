@@ -26,7 +26,7 @@ export function openDb(file: string): Db {
 }
 
 /** Tables added after the first release. A database created earlier gets them on start-up; nothing existing is touched. */
-const ADDED_TABLES = ["payment_request", "contact_pref", "message_out"];
+const ADDED_TABLES = ["payment_request", "contact_pref", "message_out", "shop_confirmation", "password_reset"];
 export function migrate(db: Db) {
   const sql = readFileSync(schemaPath(), "utf8");
   for (const t of ADDED_TABLES) {
@@ -40,6 +40,12 @@ export function migrate(db: Db) {
   if (!cols.some((c) => c.name === "login_id")) {
     db.exec("ALTER TABLE app_user ADD COLUMN login_id TEXT; UPDATE app_user SET login_id = lower(login_phone) WHERE login_id IS NULL; CREATE UNIQUE INDEX uq_app_user_login_id ON app_user (tenant_id, login_id);");
   }
+  const addCol = (table: string, col: string, ddl: string) => {
+    if (!(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+  };
+  addCol("app_user", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
+  addCol("retailer_access", "failed_count", "INTEGER NOT NULL DEFAULT 0");
+  addCol("retailer_access", "locked_until", "TEXT NULL");
   syncPermissions(db);
 }
 
