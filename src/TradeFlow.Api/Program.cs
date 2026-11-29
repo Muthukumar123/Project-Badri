@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Badri.TradeFlow;
 var builder = WebApplication.CreateBuilder(args);
@@ -23,6 +24,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
 });
 builder.Services.AddAuthorization();
+var keyDirectory = builder.Configuration["BADRI_DATA_PROTECTION_ROOT"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, ".badri-keyring");
+Directory.CreateDirectory(keyDirectory);
+builder.Services.AddDataProtection()
+    .SetApplicationName("BadriTradeFlow")
+    .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 builder.Services.AddHttpClient();
 builder.Services.AddRateLimiter(options => {
     options.AddFixedWindowLimiter("login", o => { o.PermitLimit = 5; o.Window = TimeSpan.FromMinutes(1); o.QueueLimit = 0; });
