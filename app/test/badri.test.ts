@@ -52,3 +52,30 @@ test("Badri onboarding resumes after a half-finished start-up, never duplicates,
   await login(app, "auditor", "Gh81mnp5", BADRI); await login(app, "santhosh", "Cd64pqz3", BADRI);
   await assert.rejects(login(app, "packer", "x", BADRI));
 });
+
+test("Badri day with only the three groups: Office takes stock and packs, Field delivers and collects, the owner approves, the Auditor can read but never write", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI), office = await login(app, "office", "Pq48wzn6", BADRI);
+  const field = await login(app, "vijay", "Ab52nrw8", BADRI), audit = await login(app, "auditor", "Gh81mnp5", BADRI);
+  const sup = (await owner.get("/api/suppliers"))[0].id, prod = (await owner.get("/api/stock"))[0].product_id ?? (await owner.get("/api/stock"))[0].id;
+  const shop = (await field.get("/api/retailers"))[0].id;
+  // Office: goods in
+  const g = await office.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "PA/1", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 50, damaged_pcs: 0, rate_paise: 1000 }] });
+  assert.equal(g.status, 201, JSON.stringify(g.body));
+  // Field: order; Office: pack and bill
+  const o = await field.post("/api/orders", { retailer_id: shop, lines: [{ product_id: prod, qty_pcs: 10, rate_paise: 1200 }] }); assert.equal(o.status, 201, JSON.stringify(o.body));
+  const p = await office.post(`/api/orders/${o.body.id}/pack`, {}); assert.equal(p.status, 201, JSON.stringify(p.body));
+  // Field: deliver and collect all that is owed
+  const pend = await field.get("/api/deliveries/pending");
+  const d = await field.post(`/api/invoices/${p.body.invoice_id}/delivery`, { lines: [{ invoice_line_id: pend[0].lines[0].id, short_pcs: 0 }], receiver_name: "Shop" }); assert.equal(d.status, 200, JSON.stringify(d.body));
+  const owes = (await owner.get(`/api/retailers/${shop}/dues`)).balance_paise; assert.ok(owes > 0);
+  assert.equal((await field.post("/api/receipts", { client_op_id: "badri-e2e-0001", retailer_id: shop, amount_paise: owes, mode: "Cash" })).status, 201);
+  // The Auditor reads everything and changes nothing
+  for (const u of ["/api/stock", "/api/orders?status=all", `/api/retailers/${shop}/dues`]) assert.equal((await audit.getRaw(u)).status, 200, u);
+  assert.equal((await audit.post("/api/orders", { retailer_id: shop, lines: [{ product_id: prod, qty_pcs: 1, rate_paise: 1200 }] })).status, 403);
+  assert.equal((await audit.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "X", invoice_date: "2026-11-28", lines: [] })).status, 403);
+  // Field cannot do the office's work or the owner's
+  assert.equal((await field.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "Y", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 1, damaged_pcs: 0, rate_paise: 1 }] })).status, 403);
+  assert.equal((await field.getRaw("/api/users")).status, 403);
+});
