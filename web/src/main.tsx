@@ -180,7 +180,12 @@ function App() {
   useEffect(() => {
     send<Session>('/auth/me').then(setSession).catch(() => {}).finally(() => setChecking(false));
   }, []);
-  useEffect(() => { if (session) void refresh(); }, [session]);
+  useEffect(() => {
+    if (!session) return;
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [session]);
   async function perform(task: () => Promise<void>) {
     setBusy(true); setNotification(null);
     try { await task(); } catch (e) { note((e as Error).message, true); }
