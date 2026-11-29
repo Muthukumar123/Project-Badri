@@ -60,7 +60,7 @@ jobs:
           curl -fsS http://127.0.0.1:5091/ -o /tmp/badri-public.html
           grep -q 'Badri TradeFlow' /tmp/badri-public.html
           echo "PASS: public homepage"
-          PORTAL_CODE=$(curl -sS -o /tmp/badri-portal.html -w '%{http_code}' http://127.0.0.1:5091/portal/)
+          PORTAL_CODE=$(curl -LsS -o /tmp/badri-portal.html -w '%{http_code}' http://127.0.0.1:5091/portal/)
           echo "Portal: HTTP $PORTAL_CODE, bytes: $(wc -c </tmp/badri-portal.html)"
           head -c 230 /tmp/badri-portal.html || true
           echo

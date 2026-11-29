@@ -21,7 +21,7 @@ public static class AiRoutes
 
     public static void Register(WebApplication app, RouteGroupBuilder api)
     {
-        app.MapGet("/portal", () => Results.Redirect("/portal/"));
+        app.MapGet("/portal", () => Results.Redirect("/portal/index.html"));
         app.MapGet("/api/public/capabilities", (IConfiguration cfg) => Results.Ok(new {
             ai = !string.IsNullOrWhiteSpace(cfg["OPENAI_API_KEY"]) && !string.IsNullOrWhiteSpace(cfg["OPENAI_MODEL"]),
             ocr = !string.IsNullOrWhiteSpace(cfg["DOCUMENT_INTELLIGENCE_ENDPOINT"]) && !string.IsNullOrWhiteSpace(cfg["DOCUMENT_INTELLIGENCE_KEY"]),
