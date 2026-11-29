@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck, KeyRound } from "lucide-react";
+import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck, KeyRound } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -15,6 +15,7 @@ import { Deliver, OrderScreen, Pack, Receive, Stock } from "./inventory";
 import { ShopPortal } from "./shopportal";
 import { Reports } from "./reports";
 import { Forgot } from "./forgot";
+import { AuthFrame } from "./authframe";
 
 function Login({ onDone }: { onDone: (m: Me) => void }) {
   const t = useT(); const [lang] = useLang();
@@ -30,26 +31,17 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
   const [forgot, setForgot] = useState(false);
   if (forgot) return <Forgot company={company} userId={userId} onBack={() => setForgot(false)} />;
   return (
-    <div className="app">
-      <div className="hero">
-        <button className="lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
-        <div className="brandrow"><LogoMark size={64} tile="#4A2300" /><div className="bname">{brand.name}<i>{brand.nameTa}</i><small>{brand.descriptor}</small></div></div>
-        <div className="tag">{t("tagline")}</div>
-        <RouteArt className="art" />
-      </div>
-      <form className="sheet" onSubmit={submit}>
-        <Err msg={err} />
-        <h2>{t("signIn")}</h2>
-        <label className="f">{t("company")}<input name="company" autoComplete="organization" autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></label>
-        <label className="f">{t("userId")}<input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={userId} onChange={(e) => setUserId(e.target.value)} /></label>
-        <div className="row" style={{ alignItems: "flex-end", gap: 8 }}>
-          <label className="f grow">{t("pin")}<input name="password" type={show ? "text" : "password"} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
-          <button type="button" className="btn ghost" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t("hidePwd") : t("showPwd")}</button></div>
-        <button className="btn block big" type="submit" style={{ marginTop: 14 }} disabled={!company.trim() || !userId.trim() || !pw || busy}><LogIn aria-hidden /> {t("enter")}</button>
-        <button type="button" className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setForgot(true)}>{lang === "ta" ? "கடவுச்சொல் மறந்துவிட்டதா?" : "Forgot password?"}</button>
-        <a className="muted" style={{ display: "block", textAlign: "center", marginTop: 16, padding: 10 }} href="/">← {t("backSite")}</a>
-      </form>
-    </div>
+    <AuthFrame label={lang === "ta" ? "பணியாளர் நுழைவு" : "Staff sign-in"} onSubmit={submit}>
+      <Err msg={err} />
+      <h2 className="formtitle"><LogIn aria-hidden size={24} /> {t("signIn")}</h2>
+      <div className="muted formsub">{lang === "ta" ? "உங்கள் நிறுவனத்தின் பெயர், பயனர் ஐடி மற்றும் கடவுச்சொல்லை உள்ளிடவும்." : "Enter your company name, user ID and password."}</div>
+      <label className="f withicon"><span>{t("company")}</span><span className="inwrap"><Building2 aria-hidden size={20} /><input name="company" autoComplete="organization" autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></span></label>
+      <label className="f withicon"><span>{t("userId")}</span><span className="inwrap"><UserRound aria-hidden size={20} /><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={userId} onChange={(e) => setUserId(e.target.value)} /></span></label>
+      <label className="f withicon"><span>{t("pin")}</span><span className="inwrap"><Lock aria-hidden size={20} /><input name="password" type={show ? "text" : "password"} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /><button type="button" className="eye" aria-pressed={show} aria-label={show ? t("hidePwd") : t("showPwd")} onClick={() => setShow(!show)}>{show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}</button></span></label>
+      <button className="btn block big" type="submit" style={{ marginTop: 6 }} disabled={!company.trim() || !userId.trim() || !pw || busy}><LogIn aria-hidden /> {t("enter")}</button>
+      <button type="button" className="linkbtn" onClick={() => setForgot(true)}>{lang === "ta" ? "கடவுச்சொல் மறந்துவிட்டதா?" : "Forgot password?"}</button>
+      <div className="altlinks"><a href="/shop"><Store size={16} aria-hidden /> {lang === "ta" ? "கடைக்காரர் நுழைவு" : "Shop sign-in"}</a><a href="/#help"><HelpCircle size={16} aria-hidden /> {lang === "ta" ? "உதவி" : "Help"}</a><a href="/">← {t("backSite")}</a></div>
+    </AuthFrame>
   );
 }
 
@@ -123,12 +115,12 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const who = [lang === "ta" && me.user.display_name_ta ? me.user.display_name_ta : me.user.display_name, me.roles.map((r) => t(("role" + r) as any)).join(", ")].join(" · ");
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
   return (
-    <div className={`app ${simple ? "simple" : ""}`}>
+    <div className={`app portal ${simple ? "simple" : ""}`}>
       <Top title={title} sub={who} right={<><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
       {body}
-      {tabs.length > 1 && !["collect", "bill", "receive", "order"].includes(a ?? "") && <nav className="bar" aria-label="menu"><div>{tabs.slice(0, simple ? 3 : 5).map((x) => { const I = x.icon; return <button key={x.hash} className={active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} onClick={() => go(x.hash)}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}</div></nav>}
+      {tabs.length > 1 && <nav className={`bar ${["collect", "bill", "receive", "order"].includes(a ?? "") ? "hide-m" : ""}`} aria-label="menu"><div>{tabs.map((x, i) => { const I = x.icon; return <button key={x.hash} className={`${active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} ${i >= (simple ? 3 : 5) ? "m-hide" : ""}`} onClick={() => go(x.hash)}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}</div></nav>}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, LogIn, LogOut, PackagePlus, QrCode, ReceiptIndianRupee, Store, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Building2, Lock, Phone, UserRound, CheckCircle2, LogIn, LogOut, PackagePlus, QrCode, ReceiptIndianRupee, Store, ThumbsDown, ThumbsUp } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, fmtDate, rupees } from "./api";
 import { useLang, setLang } from "./i18n";
 import { Err, Loading, Stepper, Top } from "./ui";
 import { brand } from "./brand";
-import { LogoMark } from "./Logo";
+import { AuthFrame } from "./authframe";
 
 // The shop's own page: sign in with the mobile number and the six-digit PIN the supplier's office gave, see what you owe,
 // say whether the goods reached you and whether you paid, ask for goods. Nothing here changes the books by itself.
@@ -37,14 +37,13 @@ export function ShopPortal() {
     const [company, setCompany] = useState(localStorage.getItem("shopCompany") ?? ""); const [phone, setPhone] = useState(""); const [pin, setPin] = useState(""); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
     const go = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setErr(null); try { const r = await api.post<any>("/api/public/shop/login", { company: company.trim(), phone, pin }); localStorage.setItem("shopCompany", company.trim()); onDone(r); } catch (x) { setErr(msg(x, ta)); setPin(""); } finally { setBusy(false); } };
     return (
-      <div className="app"><div className="hero"><button className="lang" onClick={() => setLang(ta ? "en" : "ta")}>{ta ? "EN" : "தமிழ்"}</button>
-        <div className="brandrow"><LogoMark size={64} tile="#4A2300" /><div className="bname">{brand.name}<i>{brand.nameTa}</i><small>{L(W.title)}</small></div></div></div>
-        <form className="sheet" onSubmit={go}><Err msg={err} /><h2><Store aria-hidden size={22} /> {L(W.title)}</h2>
-          <label className="f">{L(W.company)}<input autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></label>
-          <label className="f">{L(W.phone)}<input inputMode="numeric" maxLength={10} autoComplete="username" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} /></label>
-          <label className="f">{L(W.pin)}<input inputMode="numeric" type="password" autoComplete="current-password" maxLength={12} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></label>
-          <button className="btn block big" style={{ marginTop: 14 }} type="submit" disabled={!company.trim() || phone.length !== 10 || pin.length < 4 || busy}><LogIn aria-hidden /> {L(W.enter)}</button>
-          <a className="muted" style={{ display: "block", textAlign: "center", marginTop: 16, padding: 10 }} href="/">← {brand.name}</a></form></div>
+      <AuthFrame label={L(W.title)} onSubmit={go}><Err msg={err} /><h2 className="formtitle"><Store aria-hidden size={24} /> {L(W.title)}</h2>
+        <div className="muted formsub">{ta ? "உங்கள் மொபைல் எண்ணும், வியாபாரி கொடுத்த PIN-உம் போதும்." : "Your mobile number and the PIN your supplier gave you."}</div>
+        <label className="f withicon"><span>{L(W.company)}</span><span className="inwrap"><Building2 aria-hidden size={20} /><input autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></span></label>
+        <label className="f withicon"><span>{L(W.phone)}</span><span className="inwrap"><Phone aria-hidden size={20} /><input inputMode="numeric" maxLength={10} autoComplete="username" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} /></span></label>
+        <label className="f withicon"><span>{L(W.pin)}</span><span className="inwrap"><Lock aria-hidden size={20} /><input inputMode="numeric" type="password" autoComplete="current-password" maxLength={12} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></span></label>
+        <button className="btn block big" style={{ marginTop: 6 }} type="submit" disabled={!company.trim() || phone.length !== 10 || pin.length < 4 || busy}><LogIn aria-hidden /> {L(W.enter)}</button>
+        <div className="altlinks"><a href="/portal"><UserRound size={16} aria-hidden /> {ta ? "பணியாளர் நுழைவு" : "Staff sign-in"}</a><a href="/">← {brand.name}</a></div></AuthFrame>
     );
   }
   function Home({ me, onOut }: { me: any; onOut: () => void }) {
@@ -53,7 +52,7 @@ export function ShopPortal() {
     const load = useCallback(() => { api.get<any>("/api/public/shop/statement").then(setSt).catch((e) => setErr(msg(e, ta))); }, []);
     useEffect(load, [load]);
     return (
-      <div className="app"><Top title={ta && me.shop_ta ? me.shop_ta : me.shop} sub={me.business}
+      <div className="app portal"><Top title={ta && me.shop_ta ? me.shop_ta : me.shop} sub={me.business}
         right={<button aria-label={L(W.out)} onClick={async () => { try { await api.post("/api/public/shop/logout"); } catch { /* ignore */ } onOut(); }}><LogOut size={20} aria-hidden /></button>} />
         <Err msg={err} />{!st ? <Loading /> : tab === "home" ? <Account st={st} /> : tab === "bills" ? <Bills st={st} reload={load} /> : tab === "paid" ? <Paid st={st} reload={load} /> : <Order st={st} reload={load} done={() => setTab("home")} />}
         <nav className="bar" aria-label="menu"><div>
