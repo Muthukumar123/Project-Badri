@@ -18,6 +18,9 @@ import { upiRoutes } from "./routes/upi.js";
 import { creditRoutes } from "./routes/credit.js";
 import { importRoutes } from "./routes/import.js";
 import { messageRoutes } from "./routes/messages.js";
+import { stockRoutes } from "./routes/stock.js";
+import { orderRoutes } from "./routes/orders.js";
+import { deliveryRoutes } from "./routes/delivery.js";
 
 export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string }
 
@@ -67,6 +70,9 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   creditRoutes(app);
   importRoutes(app);
   messageRoutes(app);
+  stockRoutes(app);
+  orderRoutes(app);
+  deliveryRoutes(app);
 
   if (o.webRoot && existsSync(o.webRoot)) {
     await app.register(fastifyStatic, { root: o.webRoot, wildcard: false });

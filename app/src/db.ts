@@ -1,3 +1,4 @@
+import { DEFAULT_PERMISSIONS } from "./permissions.js";
 import Database from "better-sqlite3";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,6 +35,15 @@ export function migrate(db: Db) {
     if (!parts[0]) throw new Error(`schema for ${t} not found`);
     db.exec(parts.join("\n"));
   }
+  syncPermissions(db);
+}
+
+/** A permission added in a later release is given to every business that has no row for it yet, with its default roles. A business that already set it keeps its own choice. */
+export function syncPermissions(db: Db) {
+  const tenants = db.prepare("SELECT id FROM tenant").all() as { id: string }[];
+  const has = db.prepare("SELECT 1 FROM role_permission WHERE tenant_id=? AND permission_code=?");
+  const add = db.prepare("INSERT INTO role_permission (tenant_id, role, permission_code, allowed) VALUES (?,?,?,1)");
+  for (const t of tenants) for (const [code, roles] of Object.entries(DEFAULT_PERMISSIONS)) if (!has.get(t.id, code)) for (const r of roles) add.run(t.id, r, code);
 }
 
 export const uid = () => randomUUID();

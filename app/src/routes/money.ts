@@ -1,12 +1,65 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { ApiError, audit, bad, can, conflict, ctxOf, need, nextNumber, notFound, policy, withIdempotency, forbidden } from "../core.js";
+import { type Ctx, ApiError, audit, bad, can, conflict, ctxOf, need, nextNumber, notFound, policy, withIdempotency, forbidden } from "../core.js";
 import { addDays, fiscalYear, nowIso, todayIST, uid } from "../db.js";
 import { assertRetailerInScope, beatScope, inClause } from "../scope.js";
 import { clearReceipt, ensureVisit, reverseReceipt } from "../ledger.js";
+import { takeForSale, reverseSale } from "../stock.js";
 import { inr, notify, shopBalance, shopName, userName } from "../notify.js";
 
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
+
+export interface InvoiceInput { retailer_id: string; bill_date?: string; lines: { product_id: string; qty_pcs: number; free_pcs: number; rate_paise: number; discount_paise: number }[]; order_id?: string }
+/**
+ * Makes one bill: its lines, the amount the shop now owes, and the stock that leaves the godown (earliest expiry first).
+ * Used by the billing screen and by packing an order. `skipScope` is for the packer, who is not on a beat.
+ */
+export function issueInvoice(c: Ctx, b: InvoiceInput, opts: { skipScope?: boolean; salesmanId?: string | null } = {}) {
+  return c.db.transaction(() => issueInvoiceInner(c, b, opts))();   // the bill, the debt and the stock go together or not at all
+}
+function issueInvoiceInner(c: Ctx, b: InvoiceInput, opts: { skipScope?: boolean; salesmanId?: string | null }) {
+    const billDate = b.bill_date ?? todayIST();
+    if (billDate > addDays(todayIST(), 0) && !can(c, "scope.all_beats")) throw bad("future_date", "Bill date cannot be in the future");
+    const r = (opts.skipScope ? c.db.prepare("SELECT id, beat_id, name, status FROM retailer WHERE id=? AND tenant_id=?").get(b.retailer_id, c.tenantId) : assertRetailerInScope(c, b.retailer_id, billDate)) as any;
+    if (!r) throw notFound("Shop not found");
+    if (r.status !== "Active") throw conflict("shop_blocked", `This shop is ${r.status}`);
+    const full = c.db.prepare("SELECT credit_days, credit_limit_paise FROM retailer WHERE id=?").get(r.id) as any;
+    let taxable = 0, tax = 0;
+    const calc = b.lines.map((l, i) => {
+      const p = c.db.prepare("SELECT gst_rate_bp, is_active FROM product WHERE id=? AND tenant_id=?").get(l.product_id, c.tenantId) as any;
+      if (!p || !p.is_active) throw bad("bad_product", `Line ${i + 1}: product not found or inactive`);
+      const t = l.qty_pcs * l.rate_paise - l.discount_paise;
+      if (t < 0) throw bad("bad_discount", `Line ${i + 1}: discount is more than the line amount`);
+      const x = Math.round((t * p.gst_rate_bp) / 10000);
+      taxable += t; tax += x;
+      return { ...l, gst_rate_bp: p.gst_rate_bp, taxable: t, tax: x };
+    });
+    const gross = taxable + tax;
+    const round = Math.round(gross / 100) * 100 - gross;
+    const fy = fiscalYear(billDate);
+    const billNo = nextNumber(c, "INVOICE", fy, "INV");
+    const id = uid();
+    const visitId = ensureVisit(c, r.id, billDate, r.beat_id);
+    c.db.prepare(`INSERT INTO sales_invoice (id, tenant_id, fiscal_year, bill_no, retailer_id, bill_date, due_date, beat_id, salesman_id, order_id, visit_id, taxable_paise, tax_paise, round_off_paise, created_by)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(id, c.tenantId, fy, billNo, r.id, billDate, addDays(billDate, full.credit_days), r.beat_id, opts.salesmanId !== undefined ? opts.salesmanId : c.roles.includes("Salesman") ? c.userId : null, b.order_id ?? null, visitId, taxable, tax, round, c.userId);
+    calc.forEach((l, i) => {
+      const lineId = uid();
+      c.db.prepare(`INSERT INTO sales_invoice_line (id, tenant_id, invoice_id, line_no, product_id, qty_pcs, free_pcs, rate_paise, discount_paise, gst_rate_bp, taxable_paise, tax_paise)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(lineId, c.tenantId, id, i + 1, l.product_id, l.qty_pcs, l.free_pcs, l.rate_paise, l.discount_paise, l.gst_rate_bp, l.taxable, l.tax);
+      // free pieces leave the godown too
+      const taken = takeForSale(c, l.product_id, l.qty_pcs + l.free_pcs, "invoice", id, `sale:${id}:${lineId}`);
+      if (taken.length === 1) c.db.prepare("UPDATE sales_invoice_line SET batch_id=? WHERE id=?").run(taken[0]!.batchId, lineId);
+    });
+    const total = gross + round;
+    c.db.prepare(`INSERT INTO ar_entry (id, tenant_id, retailer_id, invoice_id, entry_date, entry_type, amount_paise, source_type, source_id, posting_key, posted_by, posted_at)
+                  VALUES (?,?,?,?,?, 'Invoice', ?, 'invoice', ?, ?, ?, ?)`).run(uid(), c.tenantId, r.id, id, billDate, total, id, `invoice:${id}`, c.userId, nowIso());
+    const bal = (c.db.prepare("SELECT balance_paise b FROM v_retailer_balance WHERE tenant_id=? AND retailer_id=?").get(c.tenantId, r.id) as any).b as number;
+    audit(c, "invoice.created", "sales_invoice", id, null, { bill_no: billNo, total_paise: total, retailer_id: r.id });
+    const warn = full.credit_limit_paise > 0 && bal > full.credit_limit_paise ? { credit_limit_paise: full.credit_limit_paise, balance_after_paise: bal } : undefined;
+
+    return { id, bill_no: billNo, total_paise: total, taxable_paise: taxable, tax_paise: tax, round_off_paise: round, visit_id: visitId, balance_after_paise: bal, credit_warning: warn };
+}
 
 export function moneyRoutes(app: FastifyInstance) {
   // ---- shops of the day (one row per retailer) ---------------------------------------------------------
@@ -51,41 +104,7 @@ export function moneyRoutes(app: FastifyInstance) {
   app.post("/api/invoices", async (req, reply) => {
     const c = ctxOf(req); need(c, "invoice.create");
     const b = z.object({ retailer_id: z.string(), bill_date: date.optional(), lines: z.array(lineIn).min(1).max(100), order_id: z.string().optional() }).parse(req.body);
-    const out = withIdempotency(c, req.headers["idempotency-key"] as string | undefined, b, () => {
-      const billDate = b.bill_date ?? todayIST();
-      if (billDate > addDays(todayIST(), 0) && !can(c, "scope.all_beats")) throw bad("future_date", "Bill date cannot be in the future");
-      const r = assertRetailerInScope(c, b.retailer_id, billDate);
-      if (r.status !== "Active") throw conflict("shop_blocked", `This shop is ${r.status}`);
-      const full = c.db.prepare("SELECT credit_days, credit_limit_paise FROM retailer WHERE id=?").get(r.id) as any;
-      let taxable = 0, tax = 0;
-      const calc = b.lines.map((l, i) => {
-        const p = c.db.prepare("SELECT gst_rate_bp, is_active FROM product WHERE id=? AND tenant_id=?").get(l.product_id, c.tenantId) as any;
-        if (!p || !p.is_active) throw bad("bad_product", `Line ${i + 1}: product not found or inactive`);
-        const t = l.qty_pcs * l.rate_paise - l.discount_paise;
-        if (t < 0) throw bad("bad_discount", `Line ${i + 1}: discount is more than the line amount`);
-        const x = Math.round((t * p.gst_rate_bp) / 10000);
-        taxable += t; tax += x;
-        return { ...l, gst_rate_bp: p.gst_rate_bp, taxable: t, tax: x };
-      });
-      const gross = taxable + tax;
-      const round = Math.round(gross / 100) * 100 - gross;
-      const fy = fiscalYear(billDate);
-      const billNo = nextNumber(c, "INVOICE", fy, "INV");
-      const id = uid();
-      const visitId = ensureVisit(c, r.id, billDate, r.beat_id);
-      c.db.prepare(`INSERT INTO sales_invoice (id, tenant_id, fiscal_year, bill_no, retailer_id, bill_date, due_date, beat_id, salesman_id, order_id, visit_id, taxable_paise, tax_paise, round_off_paise, created_by)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, c.tenantId, fy, billNo, r.id, billDate, addDays(billDate, full.credit_days), r.beat_id, c.roles.includes("Salesman") ? c.userId : null, b.order_id ?? null, visitId, taxable, tax, round, c.userId);
-      calc.forEach((l, i) => c.db.prepare(`INSERT INTO sales_invoice_line (id, tenant_id, invoice_id, line_no, product_id, qty_pcs, free_pcs, rate_paise, discount_paise, gst_rate_bp, taxable_paise, tax_paise)
-                                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(uid(), c.tenantId, id, i + 1, l.product_id, l.qty_pcs, l.free_pcs, l.rate_paise, l.discount_paise, l.gst_rate_bp, l.taxable, l.tax));
-      const total = gross + round;
-      c.db.prepare(`INSERT INTO ar_entry (id, tenant_id, retailer_id, invoice_id, entry_date, entry_type, amount_paise, source_type, source_id, posting_key, posted_by, posted_at)
-                    VALUES (?,?,?,?,?, 'Invoice', ?, 'invoice', ?, ?, ?, ?)`).run(uid(), c.tenantId, r.id, id, billDate, total, id, `invoice:${id}`, c.userId, nowIso());
-      const bal = (c.db.prepare("SELECT balance_paise b FROM v_retailer_balance WHERE tenant_id=? AND retailer_id=?").get(c.tenantId, r.id) as any).b as number;
-      audit(c, "invoice.created", "sales_invoice", id, null, { bill_no: billNo, total_paise: total, retailer_id: r.id });
-      const warn = full.credit_limit_paise > 0 && bal > full.credit_limit_paise ? { credit_limit_paise: full.credit_limit_paise, balance_after_paise: bal } : undefined;
-      return { status: 201, body: { id, bill_no: billNo, total_paise: total, taxable_paise: taxable, tax_paise: tax, round_off_paise: round, visit_id: visitId, balance_after_paise: bal, credit_warning: warn } };
-    });
+    const out = withIdempotency(c, req.headers["idempotency-key"] as string | undefined, b, () => ({ status: 201, body: issueInvoice(c, b) }));
     if (!out.replay && out.status === 201) { const x = out.body as any; notify(c.db, c.tenantId, "bill_created", x.id, { shop: shopName(c.db, c.tenantId, b.retailer_id), bill_no: x.bill_no, date: b.bill_date ?? todayIST(), total: inr(x.total_paise), balance: inr(x.balance_after_paise) }, { retailerId: b.retailer_id }); }
     reply.status(out.status); return out.body;
   });
@@ -115,6 +134,7 @@ export function moneyRoutes(app: FastifyInstance) {
       c.db.prepare(`INSERT INTO ar_entry (id, tenant_id, retailer_id, invoice_id, entry_date, entry_type, amount_paise, source_type, source_id, posting_key, reversal_of_id, posted_by, posted_at, note)
                     VALUES (?,?,?,?,?, 'Reversal', ?, 'invoice', ?, ?, ?, ?, ?, ?)`).run(uid(), c.tenantId, inv.retailer_id, id, todayIST(), -e.amount_paise, id, `rev:${e.id}`, e.id, c.userId, nowIso(), b.reason);
       c.db.prepare("UPDATE sales_invoice SET status='Cancelled' WHERE id=?").run(id);
+      reverseSale(c, "invoice", id);
       audit(c, "invoice.cancelled", "sales_invoice", id, { status: inv.status }, { status: "Cancelled" }, b.reason);
     })();
     return { ok: true };
