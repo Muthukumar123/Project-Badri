@@ -11,6 +11,7 @@ using System.Threading.RateLimiting;
 
 var builder=WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<PilotStore>();
+builder.Services.AddHttpClient("badri-ai",client=>client.Timeout=TimeSpan.FromSeconds(110));
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o=>{
     o.Cookie.Name=builder.Environment.IsDevelopment()?"BadriPilotDev":"__Host-BadriPilot";o.Cookie.HttpOnly=true;o.Cookie.Path="/";
     o.Cookie.SameSite=SameSiteMode.Strict;
@@ -41,6 +42,12 @@ builder.Services.AddRateLimiter(options=>{
     options.AddPolicy("login",ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString()??"unknown",_=>
         new FixedWindowRateLimiterOptions{PermitLimit=builder.Environment.IsDevelopment()?40:7,
             Window=TimeSpan.FromMinutes(2),QueueLimit=0}));
+    options.AddPolicy("assistant-public",ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString()??"unknown",_=>
+        new FixedWindowRateLimiterOptions{PermitLimit=3,Window=TimeSpan.FromMinutes(10),QueueLimit=0}));
+    options.AddPolicy("assistant-portal",ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.User.Identity?.Name??"unknown",_=>
+        new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(10),QueueLimit=0}));
+    options.AddPolicy("ocr",ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.User.Identity?.Name??"unknown",_=>
+        new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(20),QueueLimit=0}));
 });
 builder.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=12*1024*1024);
 var app=builder.Build();
@@ -77,6 +84,7 @@ api.AddEndpointFilter(async(c,next)=>{
         if(!Csrf(c.HttpContext))return Results.Problem(statusCode:403,title:"Missing or invalid anti-forgery token");
     return await next(c);
 });
+AiRoutes.Register(app,api); // Real document OCR and AI tasks; no simulated responses.
 api.MapGet("/state",async(HttpContext c,PilotStore s)=>await s.Read<IResult>(d=>{
     var role=Role(c);var root=d.Root!;
     var docs=Rows(root,"documents");var shops=Rows(root,"retailers");var products=Rows(root,"products");
@@ -325,6 +333,9 @@ api.MapGet("/documents/{id}/rows",async(string id,HttpContext ctx,PilotStore s)=
 api.MapPost("/documents/{id}/review",async(string id,Review req,HttpContext ctx,PilotStore s)=>await Change(ctx,s,"document.review",["Owner"],d=>{
     var row=PilotStore.ById(d.Root!.Element("documents")!,id)??throw new InvalidOperationException("Unknown document");
     if(req.Approve && string.IsNullOrWhiteSpace(req.Note))throw new InvalidOperationException("Record reviewer evidence or reason");
+    if(req.Approve && row.Element("ocr") is XElement ocr &&
+       ocr.Elements("line").Any(x=>PilotStore.Attr(x,"reviewStatus")!="Verified"))
+        throw new InvalidOperationException("Check and save every OCR line against the original before approving this document.");
     row.SetAttributeValue("status",req.Approve?"Verified - staging only":"Review required");
     row.SetAttributeValue("reviewNote",req.Note?.Trim()??"");row.SetAttributeValue("reviewedBy",Name(ctx));
     return Render(row);
