@@ -57,11 +57,27 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:5091/health | grep -q 'XML pilot only'
-          curl -fsS http://127.0.0.1:5091/ | grep -q 'Badri TradeFlow'
-          curl -fsS http://127.0.0.1:5091/portal/ | grep -q 'Trade Portal'
-          curl -fsS http://127.0.0.1:5091/website.js | grep -q 'assistant-launch'
-          test "$(curl -s -o /dev/null -w '%{http_code}'             -X POST -H 'Content-Type: application/json'             --data '{"message":"How do I take an order?"}'             http://127.0.0.1:5091/api/public/assistant)" = 503
-          test "$(curl -s -o /dev/null -w '%{http_code}'             -X POST -H 'Content-Type: application/json'             --data '{"confirmExternalProcessing":true}'             http://127.0.0.1:5091/api/documents/no-real-doc/ocr)" = 401
+          curl -fsS http://127.0.0.1:5091/ -o /tmp/badri-public.html
+          grep -q 'Badri TradeFlow' /tmp/badri-public.html
+          echo "PASS: public homepage"
+          curl -fsS http://127.0.0.1:5091/portal/ -o /tmp/badri-portal.html
+          grep -q 'Trade Portal' /tmp/badri-portal.html
+          echo "PASS: role portal"
+          curl -fsS http://127.0.0.1:5091/website.js -o /tmp/badri-website.js
+          grep -q 'assistant-launch' /tmp/badri-website.js
+          echo "PASS: public chatbot JavaScript"
+          PUBLIC_AI_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' \
+            --data '{"message":"How do I take an order?"}' \
+            http://127.0.0.1:5091/api/public/assistant)
+          echo "Public AI without provider: HTTP $PUBLIC_AI_CODE"
+          test "$PUBLIC_AI_CODE" = 503
+          OCR_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' \
+            --data '{"confirmExternalProcessing":true}' \
+            http://127.0.0.1:5091/api/documents/no-real-doc/ocr)
+          echo "OCR unauthenticated: HTTP $OCR_CODE"
+          test "$OCR_CODE" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5091/api/state)" = 401
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error, http.cookiejar
