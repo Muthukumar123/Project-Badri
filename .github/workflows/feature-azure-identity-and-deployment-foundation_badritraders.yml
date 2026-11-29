@@ -172,7 +172,20 @@ jobs:
             echo "::error::Deployed site did not pass /health pilot-r2 verification."
             exit 1
           fi
-          curl --max-time 15 -fsS "$url/" | grep -q "Badri TradeFlow"
+          curl --max-time 30 --fail --location -sS "$url/" -o "$RUNNER_TEMP/badri-public.html"
+          grep -Fq 'id="main"' "$RUNNER_TEMP/badri-public.html" || {
+            echo "::error::Public website did not load, or Azure served placeholder"; exit 1; }
+          curl --max-time 30 --fail --location -sS "$url/portal/" -o "$RUNNER_TEMP/badri-portal.html"
+          grep -Fq 'Trade Portal' "$RUNNER_TEMP/badri-portal.html" || {
+            echo "::error::The actual sign-in portal is missing"; exit 1; }
+          curl --max-time 30 --fail -sS "$url/app.js?v=4" -o "$RUNNER_TEMP/app.js"
+          curl --max-time 30 --fail -sS "$url/website.js?v=2" -o "$RUNNER_TEMP/website.js"
+          curl --max-time 30 --fail -sS "$url/style.css?v=4" -o "$RUNNER_TEMP/style.css"
+          curl --max-time 30 --fail -sS "$url/website.css?v=1" -o "$RUNNER_TEMP/website.css"
+          node --check "$RUNNER_TEMP/app.js"
+          node --check "$RUNNER_TEMP/website.js"
+          test "$(wc -c < "$RUNNER_TEMP/app.js")" -gt 10000
+          echo "PASS: public website, actual portal, browser JavaScript and CSS assets"
           code=$(curl --max-time 15 -sS -o /dev/null -w '%{http_code}' "$url/api/state")
           if [[ "$code" != 401 ]]; then
             echo "::error::Anonymous API access expected 401, got $code."

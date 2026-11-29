@@ -106,6 +106,17 @@ assert all(x['retailer']=='Kumar Maligai' for x in retailer.get('/state')['deliv
 
 key=uuid.uuid4().hex
 cash=sales.post('/collections',{'billId':bill['id'],'amount':400,'mode':'Cash','idempotencyKey':key})
+# Real PDF file is rendered from the persisted transaction; only the assigned
+# shop, assigned salespeople and owner can download it.
+for actor in (owner,sales,retailer):
+ pdf=actor.opener.open(BASE+'/api/collections/'+cash['id']+'/receipt.pdf').read()
+ assert pdf.startswith(b'%PDF-1.4'),pdf[:100]
+ assert b'COLLECTION ACKNOWLEDGEMENT' in pdf
+ assert b'PENDING: NOT CLEARED' in pdf
+try:
+ owner.opener.open(BASE+'/api/collections/not-found/receipt.pdf')
+ raise AssertionError('Unknown receipt returned a PDF')
+except urllib.error.HTTPError as ex:assert ex.code==404
 same=sales.post('/collections',{'billId':bill['id'],'amount':400,'mode':'Cash','idempotencyKey':key})
 assert same['id']==cash['id']
 upi=sales.post('/collections',{'billId':bill['id'],'amount':200,'mode':'UPI','idempotencyKey':uuid.uuid4().hex})

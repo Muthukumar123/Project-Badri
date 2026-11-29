@@ -98,3 +98,47 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .team-columns label{display:block;min-width:0}
 .team-columns input[type=password]{font-family:inherit}
 @media(max-width:800px){.team-columns{grid-template-columns:1fr}.team-columns .simple-details{margin:5px 0}}
+
+/* Readable three-role trade portal: comfortable typography and accessible controls. */
+:root{--ink:#163a39;--brand:#17665a;--brand-dark:#0c4e46}
+body,button,input,textarea,select{font-family:"Nunito Sans","Noto Sans Tamil",system-ui,sans-serif}
+html{font-size:17px}
+.portal-homebar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#133e39;color:#fff;padding:7px clamp(13px,3vw,34px);font-size:12px;font-weight:900}
+.portal-homebar a{color:#e4fae7;text-decoration:none}
+.portal-homebar span{color:#b5d7cf;letter-spacing:.08em}
+.login-stage{min-height:calc(100vh - 34px)}
+.login-card input,.forms input,.forms select,.forms textarea{min-height:49px;font-size:17px}
+button,.btn,.nav{min-height:46px}
+.nav{font-weight:900}
+.panel h2{line-height:1.35}
+.panel .sub{line-height:1.6}
+.content-space{padding-bottom:90px}
+.ocr-workspace{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:17px;margin-top:20px}
+.ocr-workspace .panel{min-width:0;margin:0}
+.ocr-source iframe,.ocr-source img{display:block;width:100%;height:min(68vh,750px);object-fit:contain;background:#f6faf9;border:1px solid #d7e3de;border-radius:13px}
+.ocr-source img{height:auto;max-height:70vh}
+.ocr-editor{max-height:86vh;overflow-y:auto}
+.ocr-lines{display:grid;gap:13px;margin-top:16px}
+.ocr-row{background:#fcfdfc;border:1px solid #dbe9e3;border-radius:12px;padding:14px}
+.ocr-row.checked{border-color:#b3dac5;background:#f1faf3}
+.ocr-row-heading{display:flex;justify-content:space-between;gap:10px;color:#42675d;font-size:13px}
+.ocr-row-heading span{color:#bd6b34;font-weight:800}
+.ocr-row.checked .ocr-row-heading span{color:#238350}
+.ocr-original{font-size:15px;background:#f0f3f0;padding:9px;border-radius:8px;color:#526960;word-wrap:break-word}
+.ocr-reviewed{font-weight:900;color:#176751;word-break:break-word}
+.ocr-row label{display:block;font-size:14px;font-weight:800}
+.ocr-row textarea{display:block;width:100%;min-height:70px;font-size:16px;padding:10px;border:1px solid #bacfc4;border-radius:10px;margin:7px 0 13px}
+.helper-dock{position:fixed;right:14px;bottom:15px;z-index:99;display:flex;align-items:end;gap:6px;max-width:calc(100vw - 20px)}
+.helper-dock>button{border:0;color:white;background:#165e55;padding:12px 16px;border-radius:100px;box-shadow:0 6px 21px #1a514b39;font-size:13px;font-weight:900;cursor:pointer}
+.helper-dock>button:first-child{background:#365d5b}
+#helper-panel{position:absolute;right:0;bottom:63px;width:min(370px,calc(100vw - 22px));background:white;border:1px solid #d5e8df;border-radius:18px;box-shadow:0 16px 50px #082a2840;padding:16px}
+#helper-panel[hidden]{display:none}
+.helper-title{display:flex;align-items:center;justify-content:space-between}
+.helper-title button{border:0;font-size:24px;min-height:32px;min-width:32px;border-radius:50%;background:#eef4f0;cursor:pointer}
+.helper-note{font-size:12px;color:#56766d}
+#helper-answers{padding:10px;font-size:14px;background:#edf5ee;min-height:42px;border-radius:11px;white-space:pre-wrap}
+#helper-form label{display:block;font-size:12px;font-weight:900;margin:12px 0 5px}
+#helper-form textarea{width:100%;min-height:65px;border:1px solid #abc8bd;border-radius:10px;padding:9px;font-size:15px}
+#helper-form button{width:100%;margin-top:7px}
+@media(max-width:900px){.ocr-workspace{grid-template-columns:1fr}.ocr-editor{max-height:none}.ocr-source iframe{height:470px}}
+@media(max-width:600px){.portal-homebar span{display:none}.helper-dock{bottom:10px;right:8px}.helper-dock>button{padding:11px 12px;font-size:12px}.content-space{padding-bottom:95px}}

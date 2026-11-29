@@ -1,6 +1,7 @@
-/* Badri TradeFlow R1 XML pilot. No external CDN; business transactions run in C# backend. */
+/* Badri TradeFlow: actual API-backed portal, no simulated financial/OCR/AI results. */
 const root=document.getElementById('app');
 const session={username:'',role:'',csrf:''};let state={},view='home',flashTimeout;
+let currentOcr=null,ocrDocId='',aiFeatures=null;
 const money=n=>'₹'+new Intl.NumberFormat('en-IN',{maximumFractionDigits:2,minimumFractionDigits:0}).format(Number(n||0));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const val=(r,k)=>r?.[k]??'';const total=(rows,k='amount')=>(rows||[]).reduce((a,b)=>a+Number(b[k]||0),0);
@@ -24,7 +25,7 @@ const NAV={
  Salesperson:[['home','🏠','My day / இன்று'],['orders','🧺','Take orders / ஆர்டர்'],['delivery','🚚','Deliver / டெலிவரி'],['collections','💵','Collections / வசூல்'],['cash','🪙','Cash handover']],
  Retailer:[['home','🏠','My shop / என் கடை'],['orders','🛒','Place order / ஆர்டர்'],['delivery','🚚','My deliveries']]
 };
-const OWNER_EXTRA=['documents','purchases','stock','sales','delivery','collections','cash','dues','payables','returns','reports','audit','team'];
+const OWNER_EXTRA=['documents','purchases','stock','sales','delivery','collections','cash','dues','payables','returns','reports','audit','team','ocr'];
 function menuFor(){return NAV[session.role]||[];}
 function allowedView(id){return menuFor().some(x=>x[0]===id)||(session.role==='Owner'&&OWNER_EXTRA.includes(id));}
 function render(){
@@ -41,10 +42,11 @@ function render(){
  document.getElementById('logoutBtn').onclick=async()=>{try{await api('/auth/logout','POST',{});}catch{}session.role='';showLogin();};
  document.querySelectorAll('form[data-form]').forEach(e=>e.onsubmit=submitForm);
  document.querySelectorAll('button[data-action]').forEach(e=>e.onclick=clickAction);
+ installAccessibility();
 }
-const titles={team:['Team & Shop Logins / கடை அணுகல்','Separate passwords for each shop or field worker.','👥'],orders:['Orders / ஆர்டர்','Request, review, bill and deliver.','🧺'],inventory:['Inventory / இருப்பு','Supplier invoices, received stock and returns.','📦'],accounts:['Accounts / கணக்கு','Cash, outstanding and supplier payments.','💰'],tools:['More / கூடுதல்','Uploads, reports and history when needed.','📁'],home:['Daily Control / தினசரி நிலை','What needs attention today? / இன்று என்ன செய்ய வேண்டும்?','☀️'],documents:['Upload Centre / ஆவணங்கள்','Three documents. One simple review journey. / மூன்று வகை ஆவணங்கள்','📤'],purchases:['Supplier Bills / சப்ளையர் பில்','Verify first, receive goods separately. / சரிபார்த்த பிறகு பொருள் பெறுங்கள்','🧾'],stock:['Inventory / இருப்பு','Count physical stock and know what is available. / எவ்வளவு இருப்பு?','📦'],sales:['Retailer Bills / கடை பில்','Create and view bills by shop. / கடை வாரியாக பில்','🛍️'],delivery:['Delivery / டெலிவரி','Dispatched is not the same as delivered. / பெற்றதை உறுதி செய்யுங்கள்','🚚'],collections:['Collections / வசூல்','Cash and UPI are verified separately. / பணம் பெற்றதை பதிவு','💵'],cash:['Cash Closing / பண ஒப்படைப்பு','Count notes and settle with the owner. / ரொக்கம் சரிபார்ப்பு','🪙'],dues:['Money to Collect / வரவேண்டிய பணம்','Amounts due are based on posted bills and cleared payments.','📊'],payables:['Supplier Payments / செலுத்த வேண்டியது','Only verified GRN bills become payable. / வாங்கிய பொருளுக்கான கட்டணம்','🏦'],returns:['Returns / திரும்பப்பெறுதல்','Returned items are quarantined before resale. / சேதமடைந்த பொருட்கள்','↩️'],reports:['Reports / அறிக்கை','Understand the business without manual totals.','📈'],audit:['Audit Trail / பதிவு','See who changed what, with timestamps.','🛡️'],admin:['SaaS Admin / நிர்வாகம்','Subscription status only; no trader commercial records.','⚙️']};
+const titles={ocr:['Check the original / அசலை சரிபார்க்கவும்','Check each line against the original photo or PDF. No money is posted.','🧾'],team:['Team & Shop Logins / கடை அணுகல்','Separate passwords for each shop or field worker.','👥'],orders:['Orders / ஆர்டர்','Request, review, bill and deliver.','🧺'],inventory:['Inventory / இருப்பு','Supplier invoices, received stock and returns.','📦'],accounts:['Accounts / கணக்கு','Cash, outstanding and supplier payments.','💰'],tools:['More / கூடுதல்','Uploads, reports and history when needed.','📁'],home:['Daily Control / தினசரி நிலை','What needs attention today? / இன்று என்ன செய்ய வேண்டும்?','☀️'],documents:['Upload Centre / ஆவணங்கள்','Three documents. One simple review journey. / மூன்று வகை ஆவணங்கள்','📤'],purchases:['Supplier Bills / சப்ளையர் பில்','Verify first, receive goods separately. / சரிபார்த்த பிறகு பொருள் பெறுங்கள்','🧾'],stock:['Inventory / இருப்பு','Count physical stock and know what is available. / எவ்வளவு இருப்பு?','📦'],sales:['Retailer Bills / கடை பில்','Create and view bills by shop. / கடை வாரியாக பில்','🛍️'],delivery:['Delivery / டெலிவரி','Dispatched is not the same as delivered. / பெற்றதை உறுதி செய்யுங்கள்','🚚'],collections:['Collections / வசூல்','Cash and UPI are verified separately. / பணம் பெற்றதை பதிவு','💵'],cash:['Cash Closing / பண ஒப்படைப்பு','Count notes and settle with the owner. / ரொக்கம் சரிபார்ப்பு','🪙'],dues:['Money to Collect / வரவேண்டிய பணம்','Amounts due are based on posted bills and cleared payments.','📊'],payables:['Supplier Payments / செலுத்த வேண்டியது','Only verified GRN bills become payable. / வாங்கிய பொருளுக்கான கட்டணம்','🏦'],returns:['Returns / திரும்பப்பெறுதல்','Returned items are quarantined before resale. / சேதமடைந்த பொருட்கள்','↩️'],reports:['Reports / அறிக்கை','Understand the business without manual totals.','📈'],audit:['Audit Trail / பதிவு','See who changed what, with timestamps.','🛡️'],admin:['SaaS Admin / நிர்வாகம்','Subscription status only; no trader commercial records.','⚙️']};
 function pageTitle(){return titles[view]?.[0]||titles.home[0]}function pageSub(){return titles[view]?.[1]||''}function pageIcon(){return titles[view]?.[2]||'🏠'}
-function pageContent(){switch(view){case'home':return home();case'orders':return orders();case'inventory':return inventory();case'accounts':return accounts();case'tools':return toolsPage();case'team':return team();case'documents':return documents();case'purchases':return purchases();case'stock':return stock();case'sales':return sales();case'delivery':return delivery();case'collections':return collections();case'cash':return cash();case'dues':return dues();case'payables':return payables();case'returns':return returns();case'reports':return reports();case'audit':return audit();case'admin':return admin();default:return home()}}
+function pageContent(){switch(view){case'home':return home();case'orders':return orders();case'inventory':return inventory();case'accounts':return accounts();case'tools':return toolsPage();case'team':return team();case'ocr':return ocrPage();case'documents':return documents();case'purchases':return purchases();case'stock':return stock();case'sales':return sales();case'delivery':return delivery();case'collections':return collections();case'cash':return cash();case'dues':return dues();case'payables':return payables();case'returns':return returns();case'reports':return reports();case'audit':return audit();case'admin':return admin();default:return home()}}
 function quick(id,emoji,title,sub){return allowedView(id)?`<button class="quick" data-nav="${id}"><span>${emoji}</span><b>${title}</b><small>${sub}</small></button>`:''}
 
 function tile(label,value,help){return `<div class="kpi"><div class="label">${label}</div><strong>${value}</strong><small>${help}</small></div>`;}
@@ -169,8 +171,8 @@ function team(){
  form('user-reset',`${select('username','Account / பயனர்',accounts.filter(x=>!['retailer','salesperson'].includes(x.username)),'username','username')}
  ${passwordInput}`,'Update password / மாற்றவும்'))}`;
 }
-function docsTable(){return arr('documents').map(d=>`<div class="doc-card"><div class="doc-meta"><h3>${esc(d.type)} · ${esc(d.title)}</h3>${pill(d.status)}</div><small>${esc(d.notes||d.source)}</small><div class="line"><span>Written total: <b>${d.claimed?money(d.claimed):'Not visible'}</b></span><span>Calculated: <b>${d.computed?money(d.computed):'Requires full document'}</b></span><span>${d.cashCount?'Counted cash: '+money(d.cashCount):''}</span></div><div class="form-actions">${d.path?`<a class="btn btn-secondary btn-mini" target="_blank" rel="noopener" href="/api/documents/${esc(d.id)}/file">View original file / படம்</a>`:''}${session.role==='Owner'||session.role==='Owner'?`<button class="btn btn-mini btn-secondary" data-action="view-rows" data-id="${esc(d.id)}">View rows / வரிகள்</button> <button class="btn btn-mini" data-action="review-doc" data-id="${esc(d.id)}">Review / சரிபார்</button>`:''}</div></div>`).join('')}
-function documents(){return `<div class="notice"><b>PDF upload is real; extraction is not automated yet.</b> Selected PDFs/photos are stored privately and listed for manual review. Upload never posts stock or payments.</div>${box('Upload / பதிவேற்றம்','Select one type then choose a PDF, JPG or PNG up to 10 MB.',`<form data-form="upload" class="forms"><label>Document type / வகை<select name="type"><option>Collection sheet</option><option>Supplier invoice</option><option>Delivery sheet</option></select></label><label>Select PDF or photo / படம்<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required /></label>${submit('Upload & check / பதிவேற்றவும்')}</form>`)}${box('Uploaded & sample documents / ஆவணப்பட்டியல்','Compare the handwriting or supplier bill with the calculated figure. Then save a review note.',docsTable())}`;}
+function docsTable(){return arr('documents').map(d=>`<div class="doc-card"><div class="doc-meta"><h3>${esc(d.type)} · ${esc(d.title)}</h3>${pill(d.status)}</div><small>${esc(d.notes||d.source)}</small><div class="line"><span>Written total: <b>${d.claimed?money(d.claimed):'Not visible'}</b></span><span>Calculated: <b>${d.computed?money(d.computed):'Requires full document'}</b></span><span>${d.cashCount?'Counted cash: '+money(d.cashCount):''}</span></div><div class="form-actions">${d.path?`<a class="btn btn-secondary btn-mini" target="_blank" rel="noopener" href="/api/documents/${esc(d.id)}/file">View original file / படம்</a>`:''}${session.role==='Owner'?`<button class="btn btn-mini btn-secondary" data-action="view-rows" data-id="${esc(d.id)}">View source lines / எழுத்து</button> ${d.path?`<button class="btn btn-mini" data-action="ocr-open" data-id="${esc(d.id)}">Review paper / படம் சரிபார்</button>`:''} <button class="btn btn-mini btn-secondary" data-action="review-doc" data-id="${esc(d.id)}">Approve source / ஒப்புதல்</button>`:''}</div></div>`).join('')}
+function documents(){return `<div class="notice"><b>Upload is real. OCR uses the configured Azure document-reading service; every extracted line must be checked by the owner. It does not create invoices or clear money.</b> Selected PDFs/photos are stored privately and listed for manual review. Upload never posts stock or payments.</div>${box('Upload / பதிவேற்றம்','Select one type then choose a PDF, JPG or PNG up to 10 MB.',`<form data-form="upload" class="forms"><label>Document type / வகை<select name="type"><option>Collection sheet</option><option>Supplier invoice</option><option>Delivery sheet</option></select></label><label>Select PDF or photo / படம்<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required /></label>${submit('Upload & check / பதிவேற்றவும்')}</form>`)}${box('Uploaded & sample documents / ஆவணப்பட்டியல்','Open a newly uploaded source to run real OCR and check the original line by line. Preloaded reference examples are not financial records.',docsTable())}`;}
 function purchases(){const options=arr('purchases');return `${box('Supplier invoice review / சப்ளையர் பில்','Based on PA Traders, Maha Enterprises and Himalaya examples; invoice values are not current dues.',`<div class="table-scroll"><table><thead><tr><th>Supplier</th><th>Bill</th><th>Printed value</th><th>Pages</th><th>Status</th><th>Action</th></tr></thead><tbody>${options.map(p=>`<tr><td>${esc(p.supplier)}</td><td><b>${esc(p.invoice)}</b></td><td>${p.amount?money(p.amount):'Unknown'}</td><td>${esc(p.completeness)}</td><td>${pill(p.status)}</td><td>${(session.role==='Owner'||session.role==='Owner')&&p.status==='Review required'?`<button class="btn btn-mini" data-action="approve-purchase" data-id="${esc(p.id)}">Review & approve</button>`:p.status==='Part received'&&(session.role==='Owner'||session.role==='Owner')?`<button class="btn btn-mini btn-green" data-action="finish-grn" data-id="${esc(p.id)}">Complete receiving</button>`:'—'}</td></tr>`).join('')}</tbody></table></div>`)}<div class="notice"><b>Stock safety rule:</b> Invoice approval creates no warehouse quantity. Warehouse posts received goods separately with a GRN. Missing pages cannot be approved.</div>${session.role==='Owner'?box('Physical goods received / பொருள் வந்ததா?','Count actual stock by SKU and batch, not only the PDF.',grnForm()):''}`;}
 function grnForm(){return form('grn',`${select('purchaseId','Approved supplier bill / சரிபார்க்கப்பட்ட பில்',arr('purchases').filter(x=>x.status.startsWith('Approved')||x.status==='Part received'),'invoice')}${select('productId','Product / பொருள்',arr('products'))}${field('quantity','Physically counted units / வந்த எண்ணிக்கை','number','',true)}${field('damaged','Damaged units / சேதம்','number','0',true)}${field('batch','Batch / பேட்ச்','text','BATCH-01')}${field('expiry','Expiry date (optional) / காலாவதி','date','',false)}`,'Confirm GRN / பொருள் பெறப்பட்டது');}
 function stock(){const products=arr('products');const movement=arr('stock');const qty=id=>movement.filter(x=>x.productId===id).reduce((s,x)=>s+Number(x.qty||0),0);return `${box('Available Stock / உள்ள இருப்பு','Starts at zero until physical opening count or approved GRN.',`<div class="table-scroll"><table><thead><tr><th>Product</th><th>Saleable</th><th>Daily sale</th><th>Lead time</th><th>Buy suggestion</th></tr></thead><tbody>${products.map(p=>{const onhand=qty(p.id),avg=Number(p.dailyDemand||0),safety=Number(p.safetyStock||20),rp=avg*Number(p.leadDays||4)+safety;return `<tr><td>${esc(p.name)}</td><td><b>${onhand}</b></td><td>${avg||'Need sales data'}</td><td>${esc(p.leadDays)} days</td><td>${avg>0?(onhand<=rp?'Reorder suggested':'In stock'):'Set sales history first'}</td></tr>`}).join('')}</tbody></table></div>`)}${(session.role==='Owner'||session.role==='Owner')?box('Opening stock count / ஆரம்ப இருப்பு','Enter the physical count ONCE per product; your account must authorize it.',form('opening',`${select('productId','Product / பொருள்',products)}${field('quantity','Units physically counted / உண்மை இருப்பு','number','0')}${field('batch','Batch / பேட்ச்','text','OPEN-2026')}`,'Save opening stock / பதிவு')):''}${box('Stock Ledger / இருப்பு பதிவு','Every movement is an auditable addition/subtraction.',`<div class="table-scroll"><table><thead><tr><th>Product</th><th>Reason</th><th>Quantity</th><th>Batch</th></tr></thead><tbody>${movement.map(x=>`<tr><td>${esc(x.product)}</td><td>${esc(x.reason)}</td><td>${Number(x.qty)>0?'+':''}${esc(x.qty)}</td><td>${esc(x.batch)}</td></tr>`).join('')||'<tr><td colspan="4">No GRN or opening count has been posted.</td></tr>'}</tbody></table></div>`)}${session.role==='Owner'?box('Receive Supplier Goods / பொருள் பெறுதல்','An approved commercial bill is required.',grnForm()):''}`;}
@@ -179,7 +181,7 @@ function sales(){return `${box('New Retailer Bill / கடை பில்','Cre
 `<option value="${esc(x.id)}">${esc(x.retailer)} — ${esc(x.product)} × ${esc(x.qty)}</option>`).join('')}</select></label>`,'Create Bill / பில் பதிவு'))}${box('Posted Pilot Bills / பதிவான பில்கள்','Only these appear as receivables; historical uploads do not.',billTable())}`;}
 function billTable(){return `<div class="table-scroll"><table><thead><tr><th>Bill</th><th>Shop</th><th>Amount</th><th>Due</th><th>State</th></tr></thead><tbody>${arr('bills').map(x=>`<tr><td>${esc(x.billNo)}</td><td>${esc(x.retailer)}</td><td>${money(x.amount)}</td><td>${esc(x.due)}</td><td>${pill(x.status)}</td></tr>`).join('')||'<tr><td colspan="5">No bills entered yet.</td></tr>'}</tbody></table></div>`}
 function delivery(){const deliveries=arr('deliveries');const canDispatch=session.role==='Owner';return `${canDispatch?box('Step 1 · Dispatch Order / சரக்கு அனுப்புக','Bill must exist and stock must be available. This decreases warehouse stock.',form('dispatch',`${select('billId','Retailer bill / கடை பில்',arr('bills').filter(x=>x.status==='Created - pending dispatch'),'billNo')}${select('productId','Product / பொருள்',arr('products'))}${field('quantity','Units to dispatch / எண்ணிக்கை','number','1')}`,'Dispatch / அனுப்புக')):''}${box('Step 2 · Confirm Delivery / டெலிவரி உறுதி','Receiver name and accepted quantity are separate from payment; mismatches create exceptions.',`<div class="table-scroll"><table><thead><tr><th>Bill / Shop</th><th>Product</th><th>Sent</th><th>Status</th><th>Action</th></tr></thead><tbody>${deliveries.map(x=>`<tr><td>${esc(x.billNo)}<br/><small>${esc(x.retailer)}</small></td><td>${esc(x.product)}</td><td>${esc(x.qty)}</td><td>${pill(x.status)}</td><td>${x.status==='Dispatched'?`<button class="btn btn-mini" data-action="pod" data-id="${esc(x.id)}" data-qty="${esc(x.qty)}">Confirm / பெறப்பட்டது</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5">No dispatched bills yet.</td></tr>'}</tbody></table></div>`)}${session.role!=='Retailer'?'<div class="notice">The GK Road delivery sheet is only review evidence. Uploading it does not prove a delivery was made.</div>':''}`;}
-function collections(){if(session.role==='Retailer')return retailer();const canRecord=session.role!=='Warehouse';return `${canRecord?box('Record Payment / வசூல் பதிவு','Select the bill, amount and method. A receipt is created but is not automatically cleared.',form('collection',`${select('billId','Unpaid bill / நிலுவை பில்',arr('bills'),'billNo')}${field('amount','Received amount (₹) / தொகை','number','')}${select('mode','Payment mode / பண முறை',[{id:'Cash',name:'Cash / ரொக்கம்'},{id:'UPI',name:'UPI / ஜிபே'},{id:'Bank',name:'Bank transfer / வங்கி'},{id:'Cheque',name:'Cheque / காசோலை'}])}`,'Record Receipt / ரசீது')):''}${box('Receipts / ரசீதுகள்','Cash awaits owner handover; UPI/bank needs independent payment evidence.',`<div class="table-scroll"><table><thead><tr><th>Bill</th><th>Retailer</th><th>Amount</th><th>Method</th><th>Status</th><th>Action</th></tr></thead><tbody>${arr('collections').map(x=>`<tr><td>${esc(x.billNo)}</td><td>${esc(x.retailer)}</td><td>${money(x.amount)}</td><td>${esc(x.mode)}</td><td>${pill(x.status)}</td><td>${(session.role==='Owner'||session.role==='Owner')&&x.status==='Pending bank verification'?`<button class="btn btn-mini" data-action="bank-verify" data-id="${esc(x.id)}">Review Bank</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6">No pilot receipts recorded.</td></tr>'}</tbody></table></div>`)}<div class="notice danger">A UPI screenshot alone is NOT proof of bank settlement. The pilot records authorized manual bank evidence; it does not connect to a bank or move money.</div>`;}
+function collections(){if(session.role==='Retailer')return retailer();const canRecord=session.role!=='Warehouse';return `${canRecord?box('Record Payment / வசூல் பதிவு','Select the bill, amount and method. A receipt is created but is not automatically cleared.',form('collection',`${select('billId','Unpaid bill / நிலுவை பில்',arr('bills'),'billNo')}${field('amount','Received amount (₹) / தொகை','number','')}${select('mode','Payment mode / பண முறை',[{id:'Cash',name:'Cash / ரொக்கம்'},{id:'UPI',name:'UPI / ஜிபே'},{id:'Bank',name:'Bank transfer / வங்கி'},{id:'Cheque',name:'Cheque / காசோலை'}])}`,'Record Receipt / ரசீது')):''}${box('Receipts / ரசீதுகள்','Cash awaits owner handover; UPI/bank needs independent payment evidence.',`<div class="table-scroll"><table><thead><tr><th>Bill</th><th>Retailer</th><th>Amount</th><th>Method</th><th>Status</th><th>Action</th></tr></thead><tbody>${arr('collections').map(x=>`<tr><td>${esc(x.billNo)}</td><td>${esc(x.retailer)}</td><td>${money(x.amount)}</td><td>${esc(x.mode)}</td><td>${pill(x.status)}</td><td><a class="btn btn-mini btn-secondary" href="/api/collections/${encodeURIComponent(x.id)}/receipt.pdf" target="_blank" rel="noopener">PDF / ரசீது</a> ${(session.role==='Owner'||session.role==='Owner')&&x.status==='Pending bank verification'?`<button class="btn btn-mini" data-action="bank-verify" data-id="${esc(x.id)}">Review Bank</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6">No pilot receipts recorded.</td></tr>'}</tbody></table></div>`)}<div class="notice danger">A UPI screenshot alone is NOT proof of bank settlement. The pilot records authorized manual bank evidence; it does not connect to a bank or move money.</div>`;}
 function cash(){return `${(session.role==='Salesperson'||session.role==='Owner')?box('Step 1 · Count Notes / நோட்டு எண்ணிக்கை','Count physical money. The form totals denominations automatically.',`<form data-form="cash" class="forms">${[500,200,100,50,20,10,5,2,1].map(n=>field('note'+n,`₹${n} × number of notes`,'number','0',false)).join('')}${field('date','Business date / நாள்','date',new Date().toISOString().slice(0,10))}${field('reason','Explanation if different / வித்தியாசம்','text','',false)}<div class="form-full"><strong id="cashcalc">Counted ₹0</strong></div>${submit('Submit to Owner / ஒப்படைக்க')}</form>`):''}${box('Step 2 · Owner Approval / முதலாளி ஒப்புதல்','Cash counts close the outstanding receipts only after explicit approval.',`<div class="table-scroll"><table><thead><tr><th>Salesman</th><th>Expected</th><th>Counted</th><th>Difference</th><th>Status</th><th>Action</th></tr></thead><tbody>${arr('cashcloses').map(x=>`<tr><td>${esc(x.by)}</td><td>${money(x.expected)}</td><td>${money(x.counted)}</td><td>${money(x.difference)}</td><td>${pill(x.status)}</td><td>${session.role==='Owner'&&x.status==='Awaiting owner'?`<button class="btn btn-mini" data-action="cashapprove" data-id="${esc(x.id)}">Approve Close</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6">No cash handed over yet.</td></tr>'}</tbody></table></div>`)}`;}
 function dues(){
  const shops=arr('retailers'),bills=arr('bills'),receipts=arr('collections'),aging=arr('aging');
@@ -213,7 +215,7 @@ function retailer(){
   ${quick('delivery','🚚','Confirm goods received','Only after counting')}</div>`)}
  ${box('My orders / என் ஆர்டர்','The owner checks stock before confirming.',orderCards())}
  ${box('My payment receipts / ரசீது','Cash pending handover and UPI pending bank check are not cleared.',
- arr('collections').map(x=>`<div class="line"><b>${money(x.amount)}</b><span>${esc(x.mode)} ${pill(x.status)}</span></div>`).join('')||'<div class="empty-state">No receipts yet.</div>')}`;
+ arr('collections').map(x=>`<div class="line"><b>${money(x.amount)}</b><span>${esc(x.mode)} ${pill(x.status)} <a class="btn btn-secondary btn-mini" target="_blank" rel="noopener" href="/api/collections/${encodeURIComponent(x.id)}/receipt.pdf">PDF / ரசீது ↗</a></span></div>`).join('')||'<div class="empty-state">No receipts yet.</div>')}`;
 }
 
 async function submitForm(e){e.preventDefault();const formEl=e.currentTarget;
@@ -243,6 +245,25 @@ async function submitForm(e){e.preventDefault();const formEl=e.currentTarget;
  }catch(err){warn(err.message||String(err));}
  finally{formEl.dataset.submitting='';if(saveButton)saveButton.disabled=false;}}
 async function clickAction(e){const {action,id,qty}=e.currentTarget.dataset;try{let url,body={};switch(action){
+case'ocr-open':{
+    ocrDocId=id;
+    currentOcr=await api('/documents/'+id+'/ocr');
+    view='ocr';render();window.scrollTo({top:0});return;
+}
+case'ocr-scan':{
+    if(!confirm('Send this original file to your configured Azure OCR service? Check the extracted lines manually. / Azure OCR சேவைக்கு அனுப்பலாமா?'))return;
+    await api('/documents/'+id+'/ocr','POST',{confirmExternalProcessing:true});
+    ocrDocId=id;currentOcr=await api('/documents/'+id+'/ocr');
+    view='ocr';render();window.scrollTo({top:0});return;
+}
+case'ocr-verify':{
+    const textarea=document.getElementById('ocr-line-'+id);
+    if(!textarea)return;
+    const value=textarea.value.trim();
+    if(!value){warn('Please check the line and enter the correct text.');return;}
+    await api('/documents/'+ocrDocId+'/ocr-lines/'+id+'/verify','POST',{correctedText:value});
+    currentOcr=await api('/documents/'+ocrDocId+'/ocr');render();return;
+}
 case'account-disable':if(!confirm('Disable '+id+' now? Existing sessions will be rejected.'))return;
     url='/accounts/'+encodeURIComponent(id)+'/disable';break;
 case'order-accept':case'order-decline':url='/orders/'+id+'/decision';body={approve:action==='order-accept',note:action==='order-accept'?'Owner accepted request; check available stock before bill':prompt('Reason for decline / காரணம்:')||''};if(!body.approve&&!body.note.trim())return;break;
@@ -257,6 +278,86 @@ case'approve-supplierpay':url='/supplierpayments/'+id+'/approve';body={reason:pr
 case'csv':{const lines=['billNo,retailer,amount,status',...arr('bills').map(x=>[x.billNo,x.retailer,x.amount,x.status].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(','))].join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines],{type:'text/csv'}));a.download='badri-pilot-bills.csv';a.click();URL.revokeObjectURL(a.href);return;}
 default:throw Error('Unknown action');}
 await api(url,'POST',body);warn('Updated / மாற்றப்பட்டது',true);await refresh();}catch(err){warn(err.message||String(err))}}
+
+function ocrPage(){
+ if(session.role!=='Owner')return '<div class="notice danger">Only the owner can verify source documents.</div>';
+ if(!ocrDocId)return '<div class="notice">Choose a document under More → Upload centre.</div>';
+ const meta=arr('documents').find(function(x){return x.id===ocrDocId;})||{};
+ const lines=currentOcr&&Array.isArray(currentOcr.lines)?currentOcr.lines:[];
+ const checked=lines.filter(function(x){return x.reviewStatus==='Verified';}).length;
+ const name=esc(meta.title||'Uploaded paper');
+ const scanBtn=!lines.length?'<button type="button" class="btn" data-action="ocr-scan" data-id="'+esc(ocrDocId)+'">🔎 Read this PDF / எழுத்தை படி</button>':'';
+ const docSrc='/api/documents/'+encodeURIComponent(ocrDocId)+'/file';
+ const ext=(meta.path||'').toLowerCase();
+ const preview=ext.endsWith('.pdf')?'<iframe title="Source PDF / அசல் பில்" src="'+docSrc+'" loading="lazy"></iframe>':
+     '<img alt="Original uploaded paper / அசல் படம்" src="'+docSrc+'" loading="lazy"/>';
+ const rows=lines.map(function(line){
+   const valid=line.reviewStatus==='Verified';
+   return '<div class="ocr-row '+(valid?'checked':'')+'">'+
+     '<div class="ocr-row-heading"><b>Page '+esc(line.page)+' · Line '+esc(line.row)+'</b><span>'+(valid?'✓ Checked':'Needs your check')+'</span></div>'+
+     '<p class="ocr-original">OCR read / படித்தது: '+esc(line.original)+'</p>'+
+     (valid?'<p class="ocr-reviewed">'+esc(line.corrected)+'</p>':
+     '<label>What does the paper really say? / சரியான எழுத்து<textarea id="ocr-line-'+esc(line.id)+'" maxlength="700" rows="2">'+esc(line.corrected||line.original)+'</textarea></label>'+
+     '<button type="button" class="btn btn-mini" data-action="ocr-verify" data-id="'+esc(line.id)+'">✓ Check & save / சரி, சேமி</button>')+
+     '</div>';
+ }).join('');
+ return '<div class="notice"><b>'+name+'</b> · '+(lines.length?checked+' of '+lines.length+' lines checked':'No OCR lines yet.')+
+  '<p>Read the original at left, then correct the text at right. Do not mark a bill, cash or UPI paid from OCR alone.</p></div>'+
+  '<div class="ocr-workspace"><section class="panel ocr-source"><h2>1. Original / அசல் படம்</h2>'+preview+
+  '<p class="sub">Pinch-zoom or open the original source in another tab to check digits.</p><a class="btn btn-secondary btn-mini" target="_blank" rel="noopener" href="'+docSrc+'">Open original ↗</a></section>'+
+  '<section class="panel ocr-editor"><h2>2. Read & check / சரிபார்</h2>'+
+  '<p class="sub">Azure Document Intelligence reads the text. Handwritten Tamil and marks may be incorrect; always verify manually.</p>'+
+  scanBtn+(lines.length?'<div class="ocr-lines">'+rows+'</div>':
+    '<p class="empty-state">Real OCR requires an Azure Document Intelligence service. No text is invented when the service is unavailable.</p>')+
+  '</section></div>'+
+  (lines.length&&checked===lines.length?'<div class="notice success"><b>✓ All OCR lines checked.</b> This is a reviewed source draft, not a financial posting.</div>':'');
+}
+function installAccessibility(){
+ if(!session.role)return;
+ let dock=document.getElementById('badri-help-dock');
+ if(!dock){
+   dock=document.createElement('aside');
+   dock.id='badri-help-dock';dock.className='helper-dock';
+   dock.innerHTML='<button id="speak-page" type="button" aria-label="Read the screen aloud">🔊 Read / படி</button>'+
+     '<button id="open-helper" type="button" aria-expanded="false">✦ Help / உதவி</button>'+
+     '<div id="helper-panel" hidden><div class="helper-title"><b>Ask Badri / கேளுங்கள்</b><button type="button" id="close-helper" aria-label="Close help">×</button></div>'+
+     '<p class="helper-note">Ask how to complete your work. Do not enter passwords, personal details, bill amounts or customer records.</p>'+
+     '<div id="helper-answers" role="status" aria-live="polite"></div>'+
+     '<form id="helper-form"><label>Question / கேள்வி<textarea name="question" rows="2" maxlength="750" placeholder="How do I collect money? / வசூல் எப்படி?"></textarea></label>'+
+     '<button class="btn" type="submit">Ask / கேள் →</button></form></div>';
+   document.body.appendChild(dock);
+   document.getElementById('open-helper').onclick=function(){
+     const p=document.getElementById('helper-panel');p.hidden=!p.hidden;
+     document.getElementById('open-helper').setAttribute('aria-expanded',String(!p.hidden));
+   };
+   document.getElementById('close-helper').onclick=function(){
+     document.getElementById('helper-panel').hidden=true;
+     document.getElementById('open-helper').setAttribute('aria-expanded','false');
+   };
+   document.getElementById('speak-page').onclick=function(){
+     if(!('speechSynthesis' in window)){warn('Read-aloud is not supported on this device.');return;}
+     const page=document.querySelector('main');
+     if(!page)return;
+     window.speechSynthesis.cancel();
+     const text=(page.innerText||'').slice(0,650);
+     const utterance=new SpeechSynthesisUtterance(text);
+     utterance.lang='ta-IN';utterance.rate=.88;window.speechSynthesis.speak(utterance);
+   };
+   document.getElementById('helper-form').onsubmit=async function(ev){
+     ev.preventDefault();const formEl=ev.currentTarget;
+     const q=formEl.elements.question.value.trim();if(!q)return;
+     const answers=document.getElementById('helper-answers');answers.textContent='Checking with AI service…';
+     const send=formEl.querySelector('button');send.disabled=true;
+     try{
+       const data=await api('/assistant','POST',{message:q});
+       answers.textContent=data.answer;
+       formEl.elements.question.value='';
+     }catch(err){answers.textContent=String(err.message||err);}
+     finally{send.disabled=false;}
+   };
+ }
+}
+
 // Live denomination total preview for low-literacy staff.
 document.addEventListener('input',e=>{if(e.target.closest('form[data-form="cash"]')){const form=e.target.closest('form');let amount=0;for(let n of [500,200,100,50,20,10,5,2,1])amount+=n*Number(form.elements['note'+n]?.value||0);const target=document.getElementById('cashcalc');if(target)target.textContent='Counted / எண்ணிய பணம்: '+money(amount)}});
 startup();
