@@ -83,8 +83,11 @@ CREATE TABLE core.UserAccount
     UserId uniqueidentifier NOT NULL DEFAULT NEWSEQUENTIALID(),
     LoginName varchar(80) NOT NULL,
     DisplayName nvarchar(150) NOT NULL,
-    IdentityProvider varchar(40) NOT NULL,
-    ProviderSubject nvarchar(256) NOT NULL,
+    AuthSource varchar(20) NOT NULL DEFAULT 'Local',
+    PasswordHash varbinary(64) NULL,
+    PasswordSalt varbinary(32) NULL,
+    PasswordIterations int NULL,
+    PasswordKdf varchar(24) NULL,
     RoleName varchar(20) NOT NULL,
     RetailerId uniqueidentifier NULL,
     BeatId uniqueidentifier NULL,
@@ -96,7 +99,11 @@ CREATE TABLE core.UserAccount
     CONSTRAINT FK_User_Retailer FOREIGN KEY(TenantId,RetailerId) REFERENCES core.Retailer(TenantId,RetailerId),
     CONSTRAINT FK_User_Beat FOREIGN KEY(TenantId,BeatId) REFERENCES core.Beat(TenantId,BeatId),
     CONSTRAINT UQ_User_Login UNIQUE(TenantId,LoginName),
-    CONSTRAINT UQ_User_Provider UNIQUE(IdentityProvider,ProviderSubject),
+    CONSTRAINT CK_User_AuthSource CHECK(AuthSource IN ('Environment','Local')),
+    CONSTRAINT CK_User_Credentials CHECK(
+      (AuthSource='Environment' AND PasswordHash IS NULL AND PasswordSalt IS NULL AND PasswordIterations IS NULL) OR
+      (AuthSource='Local' AND PasswordHash IS NOT NULL AND PasswordSalt IS NOT NULL AND
+       PasswordIterations>=210000 AND PasswordKdf='PBKDF2-SHA256')),
     CONSTRAINT CK_User_Role CHECK(RoleName IN ('Owner','Salesperson','Retailer')),
     CONSTRAINT CK_User_Status CHECK(Status IN ('Invited','Active','Disabled')),
     CONSTRAINT CK_User_RetailerScope CHECK(
@@ -104,8 +111,11 @@ CREATE TABLE core.UserAccount
       (RoleName='Salesperson' AND RetailerId IS NULL) OR
       (RoleName='Owner' AND RetailerId IS NULL AND BeatId IS NULL))
 );
--- No passwords, shared demo credentials, or insecure default users in SQL.
--- Use Entra External ID/OIDC and store only authenticated provider subject.
+-- No Entra / external directory required at this stage.
+-- For built-in roles AuthSource='Environment': passwords live ONLY in protected
+-- App Service environment variables, never in the database or source code.
+-- Individually provisioned retailer/salesperson accounts use unique salted PBKDF2
+-- hashes in SQL. Never store their plaintext passwords or reversible secrets.
 
 CREATE TABLE core.Product
 (
