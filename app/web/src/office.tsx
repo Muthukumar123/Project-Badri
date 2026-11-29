@@ -17,6 +17,7 @@ export function Day() {
   return (
     <div className="page">
       <label className="datebtn"><CalendarDays size={22} aria-hidden /><span>{fmtDate(date)}</span><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t("pickDate")} /></label>
+      <button className="btn ghost block" onClick={() => go("#/dues")}>{t("dues")}</button>
       <Err msg={err} />{!d && !err && <Loading />}
       {d && <>
         <div className="banner">

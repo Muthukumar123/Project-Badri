@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { audit, bad, conflict, ctxOf, need, nextNumber, notFound } from "../core.js";
+import { audit, bad, can, conflict, ctxOf, forbidden, need, nextNumber, notFound } from "../core.js";
 import { addDays, fiscalYear, nowIso, todayIST, uid } from "../db.js";
 import { allocateOpenOrders } from "../orders.js";
 import { defaultWarehouse, ensureBatch, onHand, postMovement } from "../stock.js";
@@ -102,7 +102,7 @@ export function stockRoutes(app: FastifyInstance) {
 
   /** What is on the shelf, what is set aside for orders, and what shops are still waiting for. */
   app.get("/api/stock", async (req) => {
-    const c = ctxOf(req); need(c, "stock.read");
+    const c = ctxOf(req); if (!can(c, "stock.read") && !can(c, "order.create")) throw forbidden();   // whoever takes orders must see what is available
     const rows = c.db.prepare(`SELECT p.id, p.sku_code, p.name, p.name_ta, p.brand, p.mrp_paise,
         COALESCE((SELECT SUM(qty_delta_pcs) FROM stock_movement m WHERE m.tenant_id=p.tenant_id AND m.product_id=p.id AND m.bucket='Saleable'),0) on_hand_pcs,
         COALESCE((SELECT SUM(qty_delta_pcs) FROM stock_movement m WHERE m.tenant_id=p.tenant_id AND m.product_id=p.id AND m.bucket='Damaged'),0) damaged_pcs,

@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles } from "lucide-react";
+import { ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -10,6 +10,7 @@ import { LogoMark, RouteArt } from "./Logo";
 import { Bill, Collect, Handover, Shop, Shops, go } from "./field";
 import { Approvals, Day, Dues, Staff } from "./office";
 import { PayPage } from "./pay";
+import { Deliver, OrderScreen, Pack, Receive, Stock } from "./inventory";
 
 function Login({ onDone }: { onDone: (m: Me) => void }) {
   const t = useT(); const [lang] = useLang();
@@ -57,7 +58,10 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") && field },
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
     { hash: "#/approvals", icon: ClipboardCheck, label: t("approvals"), show: has("handover.approve") || has("receipt.verify") },
-    { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !simple },
+    { hash: "#/stock", icon: Boxes, label: t("stock"), show: has("stock.read") },
+    { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") && !has("user.manage") },
+    { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") && field },
+    { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !simple && !has("user.manage") },
     { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
   ].filter((x) => x.show);
   const first = field ? "#/today" : tabs[0]?.hash ?? "#/today";
@@ -67,6 +71,11 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "collect" && b) body = <Collect id={b} />;
   else if (a === "bill" && b) body = <Bill id={b} />;
   else if (a === "handover") body = <Handover />;
+  else if (a === "stock") body = <Stock me={me} />;
+  else if (a === "receive") body = <Receive />;
+  else if (a === "order" && b) body = <OrderScreen id={b} />;
+  else if (a === "pack") body = <Pack />;
+  else if (a === "deliver") body = <Deliver />;
   else if (a === "day") body = <Day />;
   else if (a === "approvals") body = <Approvals />;
   else if (a === "dues") body = <Dues />;
@@ -84,7 +93,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
       {body}
-      {tabs.length > 1 && !["collect", "bill"].includes(a ?? "") && <nav className="bar" aria-label="menu"><div>{tabs.slice(0, simple ? 3 : 5).map((x) => { const I = x.icon; return <button key={x.hash} className={active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} onClick={() => go(x.hash)}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}</div></nav>}
+      {tabs.length > 1 && !["collect", "bill", "receive", "order"].includes(a ?? "") && <nav className="bar" aria-label="menu"><div>{tabs.slice(0, simple ? 3 : 5).map((x) => { const I = x.icon; return <button key={x.hash} className={active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} onClick={() => go(x.hash)}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}</div></nav>}
     </div>
   );
 }

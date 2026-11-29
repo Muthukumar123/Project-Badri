@@ -1,6 +1,6 @@
 import { ContactForm } from "./messages";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
+import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, ClipboardList, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
@@ -92,7 +92,8 @@ export function Shop({ me, id }: { me: Me; id: string }) {
       </div>}
       <div className="grid2">
         {can("receipt.create") && <button className="btn go big" onClick={() => go(`#/collect/${id}`)}><Banknote size={40} aria-hidden />{t("collect")}</button>}
-        {can("invoice.create") && <button className="btn orders big" onClick={() => go(`#/bill/${id}`)}><FileText size={40} aria-hidden />{t("bill")}</button>}
+        {can("order.create") && <button className="btn orders big" onClick={() => go(`#/order/${id}`)}><ClipboardList size={40} aria-hidden />{t("orderBtn")}</button>}
+        {can("invoice.create") && <button className="btn ghost big" onClick={() => go(`#/bill/${id}`)}><FileText size={40} aria-hidden />{t("bill")}</button>}
         {shop?.phone && <a className="btn delivery big" href={`tel:${shop.phone}`} style={{ textDecoration: "none" }}><Phone size={40} aria-hidden />{t("call")}</a>}
         {can("receipt.create") && <button className="btn wait big" onClick={() => setRet(ret ? null : { amount: "", reason: "Return" })}><PackageMinus size={40} aria-hidden />{t("returned")}</button>}
         <button className="btn ghost big" onClick={closeShop}><Store size={40} aria-hidden />{t("closed")}</button>
