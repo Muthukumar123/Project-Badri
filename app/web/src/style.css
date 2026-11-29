@@ -14,14 +14,14 @@
    Every text/background pair below is at least 4.5:1.
    --------------------------------------------------------------------------------------------- */
 :root {
-  --navy: #16205A; --navy-deep: #0F1740; --brand: #2F3FA0; --brand-tint: #E7EAFB; --turmeric: #F2A900;
-  --ink: #17203A; --muted: #4F5873; --line: #D9DEEC; --bg: #F4F6FC; --card: #FFFFFF;
+  --navy: #4A2300; --navy-deep: #2E1500; --brand: #B45309; --brand-tint: #FFF1CC; --turmeric: #FFC20E;
+  --ink: #2B1A05; --muted: #6B5A3A; --line: #EADFC4; --bg: #FFF9EC; --card: #FFFFFF;
   --go: #15803D; --go-tint: #DCFCE7;       /* done, money in, safe to tap */
   --wait: #92400E; --wait-tint: #FEF3C7;   /* waiting, not yet cleared */
   --stop: #B91C1C; --stop-tint: #FEE2E2;   /* problem, short, overdue */
   --orders: #0B63A8; --delivery: #6D28D9;
   --r: 16px; --r-sm: 12px;
-  --shadow: 0 1px 2px rgba(22, 32, 90, .06), 0 6px 18px rgba(22, 32, 90, .07);
+  --shadow: 0 1px 2px rgba(74, 35, 0, .06), 0 6px 18px rgba(74, 35, 0, .07);
   --font: "Inter", "Noto Sans Tamil", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -34,7 +34,7 @@ h2 { font-size: 20px; line-height: 1.3; margin: 4px 0; font-weight: 700; letter-
 .app { max-width: 720px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; background: var(--bg); }
 
 /* ---- Header: logo, the trader's business name, who is signed in */
-.top { background: linear-gradient(135deg, var(--navy) 0%, #1F2C7A 100%); color: #fff; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 10px rgba(15, 23, 64, .25); }
+.top { background: linear-gradient(135deg, var(--navy) 0%, #7A3E00 100%); color: #fff; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 10px rgba(46, 21, 0, .25); }
 .top .who { flex: 1; min-width: 0; }
 .top h1 { font-size: 18px; line-height: 1.25; margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top .sub { font-size: 13px; color: #C7CCF0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,7 +47,7 @@ h2 { font-size: 20px; line-height: 1.3; margin: 4px 0; font-weight: 700; letter-
 .grow { flex: 1; min-width: 0; }
 
 /* ---- Bottom menu: icon and a short word, never more than one line */
-.bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); z-index: 6; box-shadow: 0 -4px 16px rgba(22, 32, 90, .07); }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); z-index: 6; box-shadow: 0 -4px 16px rgba(74, 35, 0, .07); }
 .bar > div { display: flex; width: 100%; max-width: 720px; }
 .bar button { flex: 1; border: 0; background: none; padding: 8px 0 6px; min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; line-height: 1.2; color: var(--muted); cursor: pointer; min-width: 0; }
 .bar button span.t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -79,7 +79,7 @@ h2 { font-size: 20px; line-height: 1.3; margin: 4px 0; font-weight: 700; letter-
 .pill.go { background: var(--go-tint); color: var(--go); } .pill.wait { background: var(--wait-tint); color: var(--wait); } .pill.stop { background: var(--stop-tint); color: var(--stop); } .pill.info { background: var(--brand-tint); color: var(--brand); }
 
 /* ---- Banners */
-.hero { position: relative; overflow: hidden; background: linear-gradient(150deg, #1B2766 0%, var(--navy-deep) 100%); color: #fff; padding: calc(22px + env(safe-area-inset-top)) 20px 60px; }
+.hero { position: relative; overflow: hidden; background: linear-gradient(150deg, #5C2E00 0%, var(--navy-deep) 100%); color: #fff; padding: calc(22px + env(safe-area-inset-top)) 20px 60px; }
 .hero .brandrow { display: flex; align-items: center; gap: 14px; }
 .hero .bname { font-size: 32px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
 .hero .bname i { display: block; font-style: normal; color: var(--turmeric); font-size: 22px; margin-top: 6px; font-weight: 700; letter-spacing: 0; }
@@ -88,20 +88,20 @@ h2 { font-size: 20px; line-height: 1.3; margin: 4px 0; font-weight: 700; letter-
 .hero .art { position: absolute; right: -30px; bottom: 40px; width: 190px; opacity: .55; pointer-events: none; }
 .hero .lang { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; background: rgba(255, 255, 255, .14); color: #fff; border: 1px solid rgba(255, 255, 255, .24); border-radius: 12px; min-height: 40px; padding: 0 14px; font-weight: 600; cursor: pointer; }
 .sheet .display { min-height: 64px; font-size: 36px; padding: 8px; } .sheet .pad button { min-height: 60px; font-size: 26px; } .sheet h2 { margin: 0; }
-.sheet { background: #fff; border-radius: 24px 24px 0 0; margin-top: -36px; position: relative; z-index: 1; padding: 18px 16px 28px; flex: 1; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -8px 24px rgba(15, 23, 64, .12); }
+.sheet { background: #fff; border-radius: 24px 24px 0 0; margin-top: -36px; position: relative; z-index: 1; padding: 18px 16px 28px; flex: 1; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -8px 24px rgba(46, 21, 0, .12); }
 .banner { background: linear-gradient(135deg, var(--brand) 0%, var(--navy) 100%); color: #fff; border-radius: 20px; padding: 16px; position: relative; overflow: hidden; box-shadow: var(--shadow); }
 .banner .kicker { font-size: 14px; color: #C7CCF0; font-weight: 600; }
 .banner .big3 { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
 .banner .cols { display: flex; gap: 22px; margin-top: 12px; }
 .banner .cols span { display: block; font-size: 13px; color: #C7CCF0; } .banner .cols b { font-size: 19px; font-variant-numeric: tabular-nums; }
 .progress { height: 10px; background: rgba(255, 255, 255, .22); border-radius: 99px; margin-top: 12px; overflow: hidden; } .progress > i { display: block; height: 100%; background: var(--turmeric); border-radius: 99px; transition: width .3s; }
-.notice { display: flex; gap: 10px; align-items: center; padding: 10px 14px; font-size: 15px; font-weight: 600; background: var(--brand-tint); color: #26337F; border-bottom: 1px solid #CDD3F5; }
+.notice { display: flex; gap: 10px; align-items: center; padding: 10px 14px; font-size: 15px; font-weight: 600; background: var(--brand-tint); color: #7A3E00; border-bottom: 1px solid #F6DFA0; }
 .notice.off { background: var(--wait-tint); color: var(--wait); border-bottom-color: #F3D9A0; }
 
 /* ---- Number pad */
 .display { font-size: 44px; font-weight: 700; text-align: center; padding: 14px; background: #fff; border: 2px solid var(--line); border-radius: var(--r); min-height: 82px; font-variant-numeric: tabular-nums; box-shadow: var(--shadow); }
 .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.pad button { min-height: 68px; font-size: 28px; font-weight: 600; border-radius: 18px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; box-shadow: 0 2px 0 rgba(22, 32, 90, .08); }
+.pad button { min-height: 68px; font-size: 28px; font-weight: 600; border-radius: 18px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; box-shadow: 0 2px 0 rgba(74, 35, 0, .08); }
 .pad button:active { background: var(--brand-tint); }
 .pad .del { color: var(--stop); }
 
@@ -126,3 +126,15 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 .sr { position: absolute; left: -9999px; }
 @media (min-width: 900px) { .app { max-width: 920px; } .hero { padding-bottom: 90px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Paper sheets: hidden on screen, the only thing printed */
+.printsheet { display: none; }
+@media print {
+  body.printing * { visibility: hidden; }
+  body.printing .printsheet, body.printing .printsheet * { visibility: visible; }
+  body.printing .printsheet { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
+  .printsheet { color: #000; background: #fff; font-size: 12px; }
+  .printsheet table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  .printsheet th, .printsheet td { border: 1px solid #000; padding: 6px 5px; text-align: left; vertical-align: top; }
+  .printsheet td:empty { height: 30px; min-width: 56px; }
+}

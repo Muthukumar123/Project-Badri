@@ -7,7 +7,7 @@ export function Top({ title, sub, left, right }: { title: string; sub?: string; 
   const [lang] = useLang();
   return (
     <header className="top">
-      {left ?? <LogoMark size={38} tile="#2B3CA8" />}
+      {left ?? <LogoMark size={38} tile="#4A2300" />}
       <div className="who"><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
       <button aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
       {right}

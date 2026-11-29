@@ -28,7 +28,7 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
     <div className="app">
       <div className="hero">
         <button className="lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
-        <div className="brandrow"><LogoMark size={64} tile="#2B3CA8" /><div className="bname">{brand.name}<i>{brand.nameTa}</i><small>{brand.descriptor}</small></div></div>
+        <div className="brandrow"><LogoMark size={64} tile="#4A2300" /><div className="bname">{brand.name}<i>{brand.nameTa}</i><small>{brand.descriptor}</small></div></div>
         <div className="tag">{t("tagline")}</div>
         <RouteArt className="art" />
       </div>

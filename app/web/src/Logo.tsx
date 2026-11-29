@@ -1,7 +1,7 @@
 import { brand } from "./brand";
 
 /** The Naanayam mark: a stack of gold coins, the top one ticked. Naanayam means both "coin" and "honesty, good credit standing". */
-export function LogoMark({ size = 36, tile = "#16205A" }: { size?: number; tile?: string }) {
+export function LogoMark({ size = 36, tile = "#4A2300" }: { size?: number; tile?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" role="img" aria-label={brand.name} style={{ flex: "none" }}>
       <rect width="96" height="96" rx="22" fill={tile} />

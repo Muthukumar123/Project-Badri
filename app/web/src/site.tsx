@@ -2,6 +2,7 @@ import { ArrowRight, Boxes, ClipboardList, HandCoins, Languages, MessageCircle, 
 import { useLang, setLang } from "./i18n";
 import { brand } from "./brand";
 import { LogoMark } from "./Logo";
+import { Help } from "./help";
 import "./site.css";
 
 // The public website. It opens with the features; the private portal (company name, user ID, password) lives at /portal.
@@ -72,8 +73,8 @@ export function Site() {
   return (
     <div className="ws">
       <header className="ws-nav"><div className="ws-wrap ws-navin">
-        <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#2B3CA8" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
-        <nav aria-label="sections"><a href="#features">{c("features")}</a><a href="#roles">{c("roles")}</a><a href="#day">{c("day")}</a><a href="#next">{c("next")}</a></nav>
+        <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#4A2300" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
+        <nav aria-label="sections"><a href="#features">{c("features")}</a><a href="#roles">{c("roles")}</a><a href="#day">{c("day")}</a><a href="#help">{lang === "ta" ? "உதவி" : "Help"}</a><a href="#next">{c("next")}</a></nav>
         <button className="ws-lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
         <button className="ws-btn ws-small" onClick={open}>{c("signIn")}</button>
       </div></header>
@@ -100,6 +101,8 @@ export function Site() {
         <h2><Smartphone size={26} aria-hidden /> {c("forH")}</h2><p className="ws-lead">{c("forT")}</p></div>
         <div className="ws-cta"><div>{c("cta")}</div><button className="ws-btn" onClick={open}>{c("open")} <ArrowRight size={20} aria-hidden /></button></div>
       </section>
+
+      <Help heading={<h2>{lang === "ta" ? "எப்படிப் பயன்படுத்துவது" : "How to use it"}</h2>} />
 
       <section id="next" className="ws-wrap ws-next"><h2>{c("nextH")}</h2><p className="ws-lead">{c("nextT")}</p>
         <ul>{NEXT.map((n, i) => <li key={i}>{l(n)}</li>)}</ul></section>

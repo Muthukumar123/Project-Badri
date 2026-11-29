@@ -205,6 +205,7 @@ export function Deliver() {
   return (
     <div className="page"><Err msg={err} />{ok && <div className="okbox" role="status">✔ {ok}</div>}{!rows && !err && <Loading />}
       {rows && !rows.length && <div className="card muted">{t("nothingPending")}</div>}
+      {rows && <PrintSheets rows={rows} />}
       {rows?.map((i) => <div key={i.id} className="card">
         <div className="row"><Truck aria-hidden size={22} /><div className="grow"><b>{(ta && i.retailer_name_ta) || i.retailer_name}</b><div className="muted">{billLabel(i.bill_no)} · {i.village ?? ""}</div></div><span className="num">{rupees(i.total_paise)}</span></div>
         {i.lines.map((l: any) => <div key={l.id} className="row muted" style={{ marginTop: 4 }}><span className="grow">{pname(l, ta)}</span><span className="num">{l.qty_pcs}{l.free_pcs > 0 ? ` +${l.free_pcs}` : ""}</span></div>)}
@@ -218,4 +219,27 @@ export function Deliver() {
       </div>)}
     </div>
   );
+}
+
+/** Paper sheets for the van: delivery list and collection list. The paper is only a carrier: the numbers written on it are typed back into the Deliver and Collect screens the same day. */
+export function PrintSheets({ rows }: { rows: any[] }) {
+  const [dues, setDues] = useState<any[] | null>(null); const [kind, setKind] = useState<"" | "delivery" | "collection">("");
+  useEffect(() => { api.get<any[]>("/api/dues").then(setDues).catch(() => setDues([])); }, []);
+  const print = (k: "delivery" | "collection") => { setKind(k); document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); setKind(""); }, 150); };
+  const byVillage = <T extends { village?: string | null }>(xs: T[]) => { const m = new Map<string, T[]>(); for (const x of xs) { const v = x.village || "—"; m.set(v, [...(m.get(v) ?? []), x]); } return [...m.entries()]; };
+  const today = fmtDate(todayISO());
+  return <>
+    <div className="card"><b>Paper sheets · தாள்கள்</b>
+      <div className="muted">Print for the van. Write what happened on paper, then type it in the Deliver and Collect screens. · வண்டிக்கு அச்சிடுங்கள்; எழுதியதை அன்றே செயலியில் பதியுங்கள்.</div>
+      <div className="grid2" style={{ marginTop: 8 }}><button className="btn big" onClick={() => print("delivery")} disabled={!rows.length}>Delivery sheet</button><button className="btn big" onClick={() => print("collection")} disabled={!dues?.length}>Collection sheet</button></div></div>
+    {kind && <div className="printsheet">
+      <h2>{kind === "delivery" ? "Delivery sheet · டெலிவரி தாள்" : "Collection sheet · வசூல் தாள்"} — {today}</h2>
+      {kind === "delivery" ? byVillage(rows).map(([v, xs]) => <div key={v}><h3>{v}</h3>
+        <table><thead><tr><th>Shop</th><th>Bill</th><th>Items (pcs)</th><th>Amount</th><th>Delivered</th><th>Short</th><th>Damaged</th><th>Cash / UPI</th><th>Sign</th></tr></thead>
+          <tbody>{xs.map((i: any) => <tr key={i.id}><td>{i.retailer_name}</td><td>{billLabel(i.bill_no)}</td><td>{i.lines.map((l: any) => `${l.product_name} ${l.qty_pcs}${l.free_pcs > 0 ? `+${l.free_pcs}` : ""}`).join(", ")}</td><td className="num">{rupees(i.total_paise)}</td><td></td><td></td><td></td><td></td><td></td></tr>)}</tbody></table></div>)
+        : byVillage(dues ?? []).map(([v, xs]) => <div key={v}><h3>{v}</h3>
+        <table><thead><tr><th>Shop</th><th>Owes</th><th>Oldest due</th><th>Cash</th><th>UPI</th><th>Cheque no.</th><th>Sign</th></tr></thead>
+          <tbody>{xs.map((d: any) => <tr key={d.retailer_id}><td>{d.name}</td><td className="num">{rupees(d.balance_paise)}</td><td>{d.oldest_due ? fmtDate(d.oldest_due) : ""}</td><td></td><td></td><td></td><td></td></tr>)}</tbody></table></div>)}
+    </div>}
+  </>;
 }
