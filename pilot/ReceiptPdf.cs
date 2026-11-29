@@ -31,7 +31,7 @@ public static class ReceiptPdf
           "Recorded by: "+g("by"),
           "Recorded at (UTC): "+g("at"),
           "Payment method: "+g("mode"),
-          "Amount recorded: INR "+amount.ToString("N2",CultureInfo.GetCultureInfo("en-IN"),
+          "Amount recorded: INR "+amount.ToString("N2",CultureInfo.GetCultureInfo("en-IN")),
           "Current application status: "+g("status"),
           "--------------------------------------------------------------",
           posted?"STATUS: CLEARED IN APP FOLLOWING OWNER EVIDENCE REVIEW":
