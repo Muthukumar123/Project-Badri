@@ -49,3 +49,11 @@ export const POLICY_DEFAULTS: Record<string, string> = {
   fiscal_year_start_month: "4",
   upi_clears_on: "owner_verify",  // owner_verify | bank_match
 };
+
+/** The three staff groups the owner chose. A group is a bundle of roles; the 11 roles stay as the building blocks of permissions.
+ *  The owner is the person who signs the business up and is never granted through a group. Collections are done by Field staff (Salesman and Delivery both take money). */
+export const STAFF_GROUPS = {
+  Office: ["Manager", "Accounts", "Cashier", "Purchase", "Warehouse", "Packer"],
+  Field: ["Salesman", "Delivery"],
+  Auditor: ["Auditor"],
+} as const;

@@ -34,12 +34,11 @@ const DAY: { icon: typeof Store; t: L }[] = [
 ];
 
 const ROLES: { who: L; does: L }[] = [
-  { who: { ta: "உரிமையாளர் · மேலாளர்", en: "Owner · Manager" }, does: { ta: "எல்லாவற்றையும் பார்க்கலாம். ஊழியர்களைச் சேர்த்து பணி கொடுக்கலாம். ஒப்புதல்கள்.", en: "See everything, add staff and give them roles, approve." } },
-  { who: { ta: "விற்பனையாளர்", en: "Salesman" }, does: { ta: "தன் தெருவின் கடைகள், ஆர்டர், பில், வசூல்.", en: "Shops on their own beat: orders, bills, collections." } },
-  { who: { ta: "பேக்கர் · கிடங்கு · கொள்முதல்", en: "Packer · Warehouse · Purchase" }, does: { ta: "சரக்கு வரவு, இருப்பு, பேக் செய்து பில்.", en: "Goods in, stock, packing and billing." } },
-  { who: { ta: "டெலிவரி", en: "Delivery" }, does: { ta: "டெலிவரி, குறை/சேதம், பண ஒப்படைப்பு.", en: "Deliveries, shorts and damage, cash handover." } },
-  { who: { ta: "காசாளர் · கணக்கர்", en: "Cashier · Accounts" }, does: { ta: "பணம் சரிபார்த்தல், ஒப்படைப்பு ஒப்புதல், பாக்கி.", en: "Verify payments, approve handovers, dues." } },
+  { who: { ta: "உரிமையாளர்", en: "Owner" }, does: { ta: "எல்லாவற்றையும் பார்க்கலாம். ஊழியர்களைச் சேர்க்கலாம். ஒப்புதல்கள்.", en: "Sees everything, adds staff, approves." } },
+  { who: { ta: "அலுவலகம்", en: "Office" }, does: { ta: "மேலாளர், கணக்கு, காசாளர், கொள்முதல், கிடங்கு, பேக்கர்: சரக்கு வரவு, இருப்பு, பேக் செய்து பில், பணம் சரிபார்த்தல், பாக்கி.", en: "Manager, accounts, cashier, purchase, warehouse, packer: goods in, stock, packing and billing, verifying money, dues." } },
+  { who: { ta: "களப் பணி", en: "Field" }, does: { ta: "விற்பனை, டெலிவரி, வசூல். தன் தெருவின் கடைகள் மட்டும். குறை/சேதம், பண ஒப்படைப்பு.", en: "Sales, delivery and collection on their own beat only. Shorts and damage, cash handover." } },
   { who: { ta: "தணிக்கையாளர்", en: "Auditor" }, does: { ta: "பார்க்க மட்டும். எதையும் மாற்ற முடியாது.", en: "View only. Cannot change anything." } },
+  { who: { ta: "கடை (வாங்குபவர்)", en: "Shop (retailer)" }, does: { ta: "ஊழியர் அல்ல. கடை தானே உள்ளே வருவது இன்னும் தயாராகவில்லை.", en: "Not staff. The shop signing in itself is not built yet." } },
 ];
 
 const NEXT: L[] = [

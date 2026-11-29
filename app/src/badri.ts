@@ -6,14 +6,18 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "./db.js";
 import { provisionTenant } from "./tenant.js";
 import { hashPassword, weakPassword } from "./security.js";
+import { STAFF_GROUPS } from "./permissions.js";
 
 export const BADRI = "Badri Traders";
-const ROLE_USERS: { id: string; name: string; role: string }[] = [
-  { id: "owner", name: "Owner", role: "Owner" }, { id: "manager", name: "Manager", role: "Manager" }, { id: "accounts", name: "Accounts", role: "Accounts" },
-  { id: "cashier", name: "Cashier", role: "Cashier" }, { id: "purchase", name: "Purchase", role: "Purchase" }, { id: "warehouse", name: "Warehouse", role: "Warehouse" },
-  { id: "packer", name: "Packer", role: "Packer" }, { id: "vijay", name: "Vijay", role: "Salesman" }, { id: "santhosh", name: "Santhosh", role: "Salesman" },
-  { id: "delivery", name: "Delivery", role: "Delivery" }, { id: "supervisor", name: "Supervisor", role: "Supervisor" }, { id: "auditor", name: "Auditor", role: "Auditor" },
+const ROLE_USERS: { id: string; name: string; roles: string[] }[] = [
+  { id: "owner", name: "Owner", roles: ["Owner"] },
+  { id: "office", name: "Office", roles: [...STAFF_GROUPS.Office] },
+  { id: "vijay", name: "Vijay", roles: [...STAFF_GROUPS.Field] },
+  { id: "santhosh", name: "Santhosh", roles: [...STAFF_GROUPS.Field] },
+  { id: "auditor", name: "Auditor", roles: [...STAFF_GROUPS.Auditor] },
 ];
+/** Logins from the first 12-role load that the three-group decision replaces. They are disabled, never deleted. */
+const RETIRED = ["manager", "accounts", "cashier", "purchase", "warehouse", "packer", "delivery", "supervisor"];
 const SUPPLIERS = [
   { name: "PA Traders", gstin: "33CQAPP0616H1Z8", phone: "9943334491", payment_terms_days: 0 },
   { name: "Maha Enterprises", gstin: "33BFCPS4752R1ZT", phone: "9443910343", payment_terms_days: 365 },
@@ -65,7 +69,7 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
   const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company: BADRI, user_id: "owner", password: ownerPw } });
   if (r.statusCode !== 200) return;   // the owner has changed the password: onboarding was done earlier and is not repeated
   const token = r.json().token as string;
-  const call = async (method: "POST", url: string, payload: any) => {
+  const call = async (method: "POST" | "PATCH", url: string, payload: any) => {
     const res = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
     if (res.statusCode >= 400) throw new Error(`${url} -> ${res.statusCode} ${res.body}`);
     return res.json();
@@ -76,10 +80,15 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
   for (const u of ROLE_USERS) {
     if (u.id === "owner") continue;
     const have = one("SELECT id FROM app_user WHERE tenant_id=? AND login_id=?", u.id);
-    if (have) { ids.set(u.id, have.id); continue; }
+    if (have) {
+      ids.set(u.id, have.id);
+      const missing = u.roles.some((r) => !one("SELECT 1 FROM user_role WHERE tenant_id=? AND user_id=? AND role=?", have.id, r));
+      if (missing) await call("PATCH", `/api/users/${have.id}`, { roles: u.roles });   // an earlier load gave this person a single role
+      continue;
+    }
     const p = pw.get(u.id); if (!p) continue;
     let phone: string; do { n++; phone = `90000${String(n).padStart(5, "0")}`; } while (one("SELECT 1 FROM app_user WHERE tenant_id=? AND login_phone=?", phone));   // placeholder until the real person's number is entered
-    const c = await call("POST", "/api/users", { phone, user_id: u.id, display_name: u.name, roles: [u.role] });
+    const c = await call("POST", "/api/users", { phone, user_id: u.id, display_name: u.name, roles: u.roles });
     ids.set(u.id, c.id);
     db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0 WHERE id=?").run(hashPassword(p), c.id);
   }
@@ -100,7 +109,7 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
     await call("POST", `/api/beats/${beatId[beat]}/staff`, { user_id: uidv, duty: d, valid_from: "2026-01-01" });
   };
   await duty("vijay", "Salesman", "BOM"); await duty("santhosh", "Salesman", "GKR");
-  for (const b of ["BOM", "GKR", "BMP"]) await duty("delivery", "Delivery", b);
+  for (const id of RETIRED) { const u = one("SELECT id, status FROM app_user WHERE tenant_id=? AND login_id=?", id); if (u && u.status === "Active") await call("PATCH", `/api/users/${u.id}`, { status: "Disabled" }); }
   // The earlier empty test company must not stay open next to the real one.
   db.prepare("UPDATE tenant SET status='Suspended' WHERE id<>? AND lower(replace(name,' ',''))='demotraders'").run(tenantId);
   console.log("Badri Traders onboarding complete");

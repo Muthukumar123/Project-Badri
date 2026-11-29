@@ -39,7 +39,7 @@ const FLOWS: { id: string; title: L; steps: L[]; example?: L }[] = [
 ];
 const TIPS: L[] = [
   { ta: "உள்ளே வர: நிறுவனப் பெயர், பயனர் ஐடி, கடவுச்சொல். முதல் முறை உள்ளே வந்ததும் கடவுச்சொல்லை மாற்றுங்கள் (மேலே சாவி படம்).", en: "To sign in: company name, user ID and password. Change the password after the first sign-in (key icon at the top)." },
-  { ta: "ஒவ்வொருவருக்கும் தன் பணிக்கான திரைகள் மட்டும் தெரியும்.", en: "Each person sees only the screens for their role." },
+  { ta: "ஊழியர்கள் மூன்று குழுக்கள்: அலுவலகம், களப் பணி, தணிக்கை. உரிமையாளர் ஒவ்வொருவரையும் ஒரு குழுவில் சேர்க்கிறார்; ஒவ்வொரு குழுவுக்கும் அதன் திரைகள் மட்டும் தெரியும்.", en: "Staff are in three groups: Office, Field and Auditor. The owner puts each person in one group, and each group sees only its own screens." },
   { ta: "தொலைபேசி, கணினி எதிலும் இதே இணையதளம் வேலை செய்யும்; தனி ஆப் இல்லை.", en: "The same website works on phone and computer. There is no separate app." },
   { ta: "WhatsApp / மின்னஞ்சல் அறிவிப்புகள் சேவை சாவிகள் சேர்த்த பிறகே அனுப்பப்படும்.", en: "WhatsApp and email notices are sent only after the provider keys are added." },
 ];
