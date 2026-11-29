@@ -77,7 +77,7 @@ public static class AiRoutes
                 if (string.IsNullOrEmpty(endpoint) || string.IsNullOrEmpty(key))
                     return Results.Json(new {error="Real OCR is not configured. Set DOCUMENT_INTELLIGENCE_ENDPOINT and DOCUMENT_INTELLIGENCE_KEY in Azure App Service."},statusCode:503);
                 if (!Uri.TryCreate(endpoint,UriKind.Absolute,out var endpointUri) || endpointUri.Scheme!="https")
-                    return Results.Problem(statusCode:503,title="OCR endpoint must use HTTPS");
+                    return Results.Problem(statusCode:503,title:"OCR endpoint must use HTTPS");
 
                 var fileInfo = await store.Read(d => {
                     var doc = PilotStore.ById(d.Root!.Element("documents")!,id);
@@ -113,18 +113,18 @@ public static class AiRoutes
                 HttpResponseMessage response;
                 try {response=await client.SendAsync(start,ct);}
                 catch(HttpRequestException) {
-                    return Results.Problem(statusCode:502,title="Document reader unavailable. No financial record changed.");
+                    return Results.Problem(statusCode:502,title:"Document reader unavailable. No financial record changed.");
                 }
                 using(response)
                 {
                     if(response.StatusCode!=HttpStatusCode.Accepted)
-                        return Results.Problem(statusCode:502,title="Document reader rejected the file. Check Azure service configuration.");
+                        return Results.Problem(statusCode:502,title:"Document reader rejected the file. Check Azure service configuration.");
                     if(!response.Headers.TryGetValues("Operation-Location",out var values))
-                        return Results.Problem(statusCode:502,title="OCR provider did not return an operation ID.");
+                        return Results.Problem(statusCode:502,title:"OCR provider did not return an operation ID.");
                     var resultUrl=values.FirstOrDefault();
                     if(!Uri.TryCreate(resultUrl,UriKind.Absolute,out var u) || u.Scheme!="https" ||
                        !string.Equals(u.Host,endpointUri.Host,StringComparison.OrdinalIgnoreCase))
-                        return Results.Problem(statusCode:502,title="OCR service returned an unexpected result address.");
+                        return Results.Problem(statusCode:502,title:"OCR service returned an unexpected result address.");
                     for(var attempt=0;attempt<30;attempt++)
                     {
                         await Task.Delay(TimeSpan.FromSeconds(2),ct);
@@ -132,16 +132,16 @@ public static class AiRoutes
                         poll.Headers.TryAddWithoutValidation("Ocp-Apim-Subscription-Key",key);
                         using var result=await client.SendAsync(poll,ct);
                         if (!result.IsSuccessStatusCode)
-                            return Results.Problem(statusCode:502,title="OCR result retrieval failed.");
+                            return Results.Problem(statusCode:502,title:"OCR result retrieval failed.");
                         using var payload=JsonDocument.Parse(await result.Content.ReadAsStringAsync(ct));
                         var root=payload.RootElement;
                         var status=root.TryGetProperty("status",out var state)?state.GetString():"";
                         if(status is "running" or "notStarted")continue;
                         if(status!="succeeded")
-                            return Results.Problem(statusCode:422,title="OCR could not read this source image. Enter or re-upload a clearer photo.");
+                            return Results.Problem(statusCode:422,title:"OCR could not read this source image. Enter or re-upload a clearer photo.");
                         if(!root.TryGetProperty("analyzeResult",out var analysis) ||
                            !analysis.TryGetProperty("pages",out var pages))
-                            return Results.Problem(statusCode:422,title="OCR returned no readable pages.");
+                            return Results.Problem(statusCode:422,title:"OCR returned no readable pages.");
                         var extracted=new List<OcrLine>();
                         foreach(var page in pages.EnumerateArray())
                         {
@@ -159,7 +159,7 @@ public static class AiRoutes
                             if(extracted.Count>=1200)break;
                         }
                         if(extracted.Count==0)
-                            return Results.Problem(statusCode:422,title="The OCR provider detected no readable text.");
+                            return Results.Problem(statusCode:422,title:"The OCR provider detected no readable text.");
                         await store.Write(context.User.Identity?.Name??"Owner","document.ocr.real-provider",d=>{
                             var doc=PilotStore.ById(d.Root!.Element("documents")!,id)
                                 ??throw new InvalidOperationException("Document changed during OCR.");
@@ -180,7 +180,7 @@ public static class AiRoutes
                         return Results.Ok(new {status="Needs manual review",lines=extracted.Count,
                             note="Provider OCR stored. No bill, payment, stock or balance was created. Check each amount against the original."});
                     }
-                    return Results.Problem(statusCode:504,title="OCR provider is still processing. Retry later; no financial data was changed.");
+                    return Results.Problem(statusCode:504,title:"OCR provider is still processing. Retry later; no financial data was changed.");
                 }
             }).RequireRateLimiting("ocr");
 
@@ -252,7 +252,7 @@ public static class AiRoutes
             },JsonOptions),Encoding.UTF8,"application/json");
             using var reply=await client.SendAsync(message,ct);
             if(!reply.IsSuccessStatusCode)
-                return Results.Problem(statusCode:502,title="AI provider did not respond successfully. No response was invented.");
+                return Results.Problem(statusCode:502,title:"AI provider did not respond successfully. No response was invented.");
             using var doc=JsonDocument.Parse(await reply.Content.ReadAsStringAsync(ct));
             var answer=new StringBuilder();
             if(doc.RootElement.TryGetProperty("output",out var outputs) &&
@@ -271,11 +271,11 @@ public static class AiRoutes
                 }
             }
             if(answer.Length==0)
-                return Results.Problem(statusCode:502,title="AI provider returned no readable answer.");
+                return Results.Problem(statusCode:502,title:"AI provider returned no readable answer.");
             return Results.Ok(new {answer=answer.ToString().Trim(),source="OpenAI",canPerformTransactions=false});
         }
         catch(HttpRequestException) {
-            return Results.Problem(statusCode:502,title="AI service is unreachable. No response was invented.");
+            return Results.Problem(statusCode:502,title:"AI service is unreachable. No response was invented.");
         }
     }
 }
