@@ -1,27 +1,72 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Badri.TradeFlow;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-
+using Badri.TradeFlow;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(o=>o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddDbContext<TradeDb>(o=>o.UseSqlite(builder.Configuration.GetConnectionString("TradeDb") ?? "Data Source=tradeflow.dev.db"));
+builder.Services.AddDbContext<TradeDb>(o => {
+    var connection = builder.Configuration.GetConnectionString("TradeDb") ?? "Data Source=/data/tradeflow.db";
+    if (connection.Contains("Data Source=", StringComparison.OrdinalIgnoreCase)) o.UseSqlite(connection);
+    else o.UseSqlServer(connection, sql => sql.EnableRetryOnFailure());
+});
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options => {
+    options.Cookie.Name = "badri.session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
+    options.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+});
+builder.Services.AddAuthorization();
+var keyDirectory = builder.Configuration["BADRI_DATA_PROTECTION_ROOT"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, ".badri-keyring");
+Directory.CreateDirectory(keyDirectory);
+builder.Services.AddDataProtection()
+    .SetApplicationName("BadriTradeFlow")
+    .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+builder.Services.AddHttpClient();
+builder.Services.AddRateLimiter(options => {
+    options.AddFixedWindowLimiter("login", o => { o.PermitLimit = 5; o.Window = TimeSpan.FromMinutes(1); o.QueueLimit = 0; });
+    options.AddFixedWindowLimiter("ai", o => { o.PermitLimit = 10; o.Window = TimeSpan.FromMinutes(1); o.QueueLimit = 0; });
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
 builder.Services.AddCors(o=>o.AddPolicy("local", p=>p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
-// Deliberate safety gate: this development-only identity can be forged and must never be deployed.
-if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("OIDC not implemented: refusing to start outside Development.");
+if (string.IsNullOrWhiteSpace(builder.Configuration["BADRI_USERS_JSON"]))
+    throw new InvalidOperationException("BADRI_USERS_JSON is required. No default usernames or passwords are embedded.");
+if (!app.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("TradeDb")))
+    throw new InvalidOperationException("Production requires a configured database connection string.");
 app.UseCors("local");
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+// Existing local SQLite databases keep their original schema; new deployments provision the initial schema.
+// For commercial production, replace EnsureCreated with reviewed EF migrations before importing live data.
 using(var scope = app.Services.CreateScope()) scope.ServiceProvider.GetRequiredService<TradeDb>().Database.EnsureCreated();
-app.MapGet("/health",()=> Results.Ok(new{status="ok", mode="DEVELOPMENT_ONLY", product="Badri TradeFlow R1"}));
+app.MapGet("/health",()=> Results.Ok(new{status="ok", product="Badri TradeFlow"}));
+FeatureEndpoints.MapPublic(app);
 
-var api = app.MapGroup("/api/v1");
+var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.AddEndpointFilter(async(ctx,next)=>{
-    var h=ctx.HttpContext.Request.Headers;
-    if (!Guid.TryParse(h["X-Dev-Tenant"],out Guid tenant) || string.IsNullOrWhiteSpace(h["X-Dev-User"]) ||
-        !Enum.TryParse<TraderRole>(h["X-Dev-Role"],true,out var role)) return Results.Unauthorized();
-    ctx.HttpContext.Items["actor"]=new Actor(tenant,h["X-Dev-User"].ToString(),role);
+    var request = ctx.HttpContext.Request;
+    if (request.Method is not ("GET" or "HEAD" or "OPTIONS") &&
+        request.Headers["X-Requested-With"] != "BadriPortal")
+        return Results.BadRequest(new { error = "Use the portal to make changes." });
+    var claims = ctx.HttpContext.User;
+    if (!Guid.TryParse(claims.FindFirstValue("tenant_id"),out Guid tenant) ||
+        string.IsNullOrWhiteSpace(claims.Identity?.Name) ||
+        !Enum.TryParse<TraderRole>(claims.FindFirstValue(ClaimTypes.Role),true,out var role))
+        return Results.Unauthorized();
+    ctx.HttpContext.Items["actor"]=new Actor(tenant,claims.Identity.Name!,role);
     return await next(ctx);
 });
 
@@ -75,16 +120,6 @@ api.MapPost("/collections",async(HttpContext h,TradeDb db,CapturePayment req)=>{
 });
 api.MapGet("/collections",async(HttpContext h,TradeDb db)=>{
     var a=Who(h);return Results.Ok(await db.Collections.Where(x=>x.TenantId==a.TenantId).OrderByDescending(x=>x.CapturedAtUtc).Take(200).ToListAsync());
-});
-// SIMULATION ONLY. In production verify payment with bank/provider evidence; screenshot is not proof.
-api.MapPost("/collections/{id:guid}/verify-demo",async(HttpContext h,TradeDb db,Guid id,VerifyDemo req)=>{
-    var a=Who(h);if(!Can(a,TraderRole.Owner,TraderRole.Accounts))return Results.Forbid();
-    var payment=await db.Collections.FirstOrDefaultAsync(x=>x.TenantId==a.TenantId&&x.Id==id);
-    if(payment==null)return Results.NotFound();
-    if(payment.State!=PaymentState.BankAwaitingVerification||string.IsNullOrWhiteSpace(req.Reference))
-       return Results.Conflict(new{error="Receipt not pending verification or missing evidence reference"});
-    payment.State=PaymentState.Cleared;payment.BankReference=req.Reference.Trim();
-    Log(db,a,"DEMO.bank-verification",payment.Id);await db.SaveChangesAsync();return Results.Ok(new{payment.Id,payment.State,warning="DEMO verification only"});
 });
 api.MapPost("/cash-handovers",async(HttpContext h,TradeDb db,SubmitCash req)=>{
     var a=Who(h);decimal counted;
@@ -153,20 +188,11 @@ api.MapGet("/receivables",async(HttpContext h,TradeDb db)=>{
        Unallocated=receipts.Where(p=>p.RetailerId==r.Id&&p.RetailerBillId==null).Sum(p=>p.Amount)
     }));
 });
-api.MapPost("/document-drafts",async(HttpContext h,TradeDb db,NewDocument req)=>{
-    var a=Who(h);if(!Can(a,TraderRole.Owner,TraderRole.Accounts))return Results.Forbid();
-    if(string.IsNullOrWhiteSpace(req.Filename))return Results.BadRequest(new{error="Filename required"});
-    var draft=new DocumentDraft{TenantId=a.TenantId,Type=req.Type,Filename=Path.GetFileName(req.Filename),State=DocumentState.Draft};
-    db.DocumentDrafts.Add(draft);Log(db,a,"document.metadata-created",draft.Id);await db.SaveChangesAsync();
-    return Results.Created($"/api/v1/document-drafts/{draft.Id}",new{draft.Id,draft.Type,draft.State,warning="Metadata only; no PDF was uploaded or extracted"});
-});
-api.MapGet("/document-drafts",async(HttpContext h,TradeDb db)=>{
-    var a=Who(h);return Results.Ok(await db.DocumentDrafts.Where(x=>x.TenantId==a.TenantId).ToListAsync());
-});
 api.MapGet("/audit",async(HttpContext h,TradeDb db)=>{
     var a=Who(h);if(!Can(a,TraderRole.Owner,TraderRole.Accounts))return Results.Forbid();
     return Results.Ok(await db.Audits.Where(x=>x.TenantId==a.TenantId).OrderByDescending(x=>x.AtUtc).Take(100).ToListAsync());
 });
+FeatureEndpoints.MapPrivate(api);
 app.MapFallbackToFile("index.html");
 app.Run();
 static Actor Who(HttpContext ctx)=>(Actor)ctx.Items["actor"]!;
@@ -175,10 +201,8 @@ static void Log(TradeDb db,Actor a,string action,Guid id)=>db.Audits.Add(new Aud
 public record CreateRetailer(string Name,string Beat,decimal UnspecifiedOpeningDue);
 public record CreateOpeningBill(Guid RetailerId,string BillNo,decimal Amount,DateOnly DueDate);
 public record CapturePayment(Guid RetailerId,Guid? BillId,string? LegacyBillNo,decimal Amount,PaymentMode Mode,string? BankReference);
-public record VerifyDemo(string Reference);
 public record SubmitCash(DateOnly Date,Dictionary<int,int> Denominations,string? Reason);
 public record ApproveCash(string? ReviewReason);
 public record CreateHc(Guid RetailerId,Guid? BillId,string? LegacyBillNo,decimal Amount,string? Marker);
 public record HcDecision(bool Accept,string Reason);
-public record NewDocument(PaperDocumentType Type,string Filename);
 public partial class Program{}
