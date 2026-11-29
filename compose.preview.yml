@@ -1,16 +1,22 @@
-# Local-only preview. Do not publish to a public host or bind 0.0.0.0.
+# Functional local deployment. Bind localhost until security, backup and migration UAT is complete.
+# Create an uncommitted .env file based on docs/LOCAL_SETUP.md.
 services:
-  badri-preview:
+  badri:
     build: .
-    image: project-badri:local-preview
+    image: project-badri:local
     restart: unless-stopped
     ports:
       - "127.0.0.1:5090:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__TradeDb: "Data Source=/data/tradeflow.dev.db"
-      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__TradeDb: "Data Source=/data/tradeflow.db"
+      BADRI_DOCUMENT_ROOT: /data/private-documents
+      BADRI_USERS_JSON: '${BADRI_USERS_JSON:?Set user credentials in .env}'
+      OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
+      OPENAI_MODEL: '${OPENAI_MODEL:-gpt-4.1-mini}'
+      AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT: '${AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT:-}'
+      AZURE_DOCUMENT_INTELLIGENCE_KEY: '${AZURE_DOCUMENT_INTELLIGENCE_KEY:-}'
     volumes:
-      - badri-preview-data:/data
+      - badri-app-data:/data
 volumes:
-  badri-preview-data:
+  badri-app-data:
