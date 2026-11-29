@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - 'feature/azure-identity-and-deployment-foundation'
+      - 'feature/v3-ux-source-documents-azure-sql'
     paths:
       - 'pilot/**'
       - 'Dockerfile.pilot'
@@ -29,7 +30,11 @@ jobs:
       - name: Verify generated pilot includes UI
         run: test -s /tmp/badri-pilot/wwwroot/app.js && test -s /tmp/badri-pilot/Badri.Pilot.dll
       - name: Validate browser JavaScript parses
-        run: node --check pilot/wwwroot/app.js
+        run: |
+          node --check pilot/wwwroot/app.js
+          node --check pilot/wwwroot/website.js
+          test -s pilot/wwwroot/portal/index.html
+          test -s pilot/wwwroot/website.css
       - name: Validate three role pages render without browser runtime errors
         run: node tools/check_pilot_ui.mjs
       - name: Run authenticated smoke test with randomized credentials
@@ -52,6 +57,10 @@ jobs:
           done
           curl -fsS http://127.0.0.1:5091/health | grep -q 'XML pilot only'
           curl -fsS http://127.0.0.1:5091/ | grep -q 'Badri TradeFlow'
+          curl -fsS http://127.0.0.1:5091/portal/ | grep -q 'Trade Portal'
+          curl -fsS http://127.0.0.1:5091/website.js | grep -q 'assistant-launch'
+          test "$(curl -s -o /dev/null -w '%{http_code}'             -X POST -H 'Content-Type: application/json'             --data '{"message":"How do I take an order?"}'             http://127.0.0.1:5091/api/public/assistant)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}'             -X POST -H 'Content-Type: application/json'             --data '{"confirmExternalProcessing":true}'             http://127.0.0.1:5091/api/documents/no-real-doc/ocr)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5091/api/state)" = 401
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error, http.cookiejar
