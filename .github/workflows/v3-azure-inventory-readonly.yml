@@ -2,7 +2,7 @@ name: R3 read-only Azure relational database inventory
 on:
   push:
     branches:
-      - feature/v3-ux-source-documents-azure-sql
+      - feature/azure-identity-and-deployment-foundation
     paths:
       - '.github/workflows/v3-azure-inventory-readonly.yml'
   workflow_dispatch:
