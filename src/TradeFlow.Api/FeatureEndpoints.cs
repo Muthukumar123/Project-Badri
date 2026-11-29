@@ -1,5 +1,6 @@
 
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -328,7 +329,7 @@ public static class FeatureEndpoints
         content.Append("ET\n");
         var stream = content.ToString();
         using var buffer = new MemoryStream();
-        using var writer = new StreamWriter(buffer, Encoding.ASCII, leaveOpen: true);
+        using var writer = new StreamWriter(buffer, Encoding.ASCII, bufferSize: 1024, leaveOpen: true);
         var offsets = new List<long> { 0 };
         writer.Write("%PDF-1.4\n"); writer.Flush();
         void Obj(int number, string value) {
