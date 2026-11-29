@@ -1,4 +1,4 @@
-name: preview-container-build
+name: functional-container-smoke-test
 on:
   pull_request:
     paths:
@@ -13,34 +13,41 @@ permissions:
   contents: read
 jobs:
   build-no-deploy:
-    name: Build localhost-only preview image (does NOT deploy)
+    name: Build & smoke-test functional container (no public deployment)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build integrated .NET + React image (never push)
+      - name: Build integrated .NET + React image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: false
           load: true
-          tags: project-badri:ci-preview
-      - name: Smoke test bundled API + React UI over localhost
+          tags: project-badri:ci
+      - name: Smoke test public site and authenticated portal locally
         shell: bash
         run: |
-          docker run -d --rm --name badri-preview-ci \
+          docker run -d --rm --name badri-ci \
             -e ASPNETCORE_ENVIRONMENT=Development \
             -e 'ConnectionStrings__TradeDb=Data Source=/data/tradeflow.dev.db' \
-            -p 127.0.0.1:5090:8080 project-badri:ci-preview
-          trap 'docker logs badri-preview-ci; docker rm -f badri-preview-ci || true' EXIT
-          for i in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:5090/health > /tmp/badri-health.json; then break; fi
+            -e 'BADRI_USERS_JSON=[{"username":"owner","password":"ci-temporary-do-not-use","role":"Owner","tenantId":"11111111-1111-1111-1111-111111111111"}]' \
+            -p 127.0.0.1:5090:8080 project-badri:ci
+          trap 'docker logs badri-ci; docker rm -f badri-ci || true' EXIT
+          for i in {1..35}; do
+            if curl --fail --silent http://127.0.0.1:5090/health > /tmp/health.json; then break; fi
             sleep 1
           done
-          grep -q 'DEVELOPMENT_ONLY' /tmp/badri-health.json
+          grep -q 'Badri TradeFlow' /tmp/health.json
           curl --fail --silent http://127.0.0.1:5090/ | grep -q 'root'
-      - name: Confirm backend production safety gate remains present
+          curl --fail --silent http://127.0.0.1:5090/app | grep -q 'root'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5090/api/v1/retailers -H 'X-Dev-Tenant: 11111111-1111-1111-1111-111111111111' -H 'X-Dev-Role: Owner')" = 401
+          curl -fsS -c /tmp/cookies -X POST http://127.0.0.1:5090/auth/login \
+            -H 'Content-Type: application/json' -H 'X-Requested-With: BadriPortal' \
+            --data '{"username":"owner","password":"ci-temporary-do-not-use"}' | grep -q 'Owner'
+          curl -fsS -b /tmp/cookies http://127.0.0.1:5090/api/v1/retailers | grep -q '\\['
+      - name: Confirm localhost-only preview and no demo bank verification endpoint
         run: |
-          grep -F 'refusing to start outside Development' src/TradeFlow.Api/Program.cs
           grep -F '127.0.0.1:5090:8080' compose.preview.yml
+          ! grep -F 'verify-demo' src/TradeFlow.Api/Program.cs
