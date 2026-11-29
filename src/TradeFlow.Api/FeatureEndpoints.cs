@@ -182,6 +182,27 @@ public static class FeatureEndpoints
             return Results.Text(await File.ReadAllTextAsync(file), "application/json");
         });
 
+        api.MapPost("/documents/{id:guid}/retry-ocr", async (HttpContext h, TradeDb db, IConfiguration c, IHttpClientFactory factory, Guid id) =>
+        {
+            var a = ActorFor(h);
+            var doc = await db.DocumentDrafts.FirstOrDefaultAsync(d => d.TenantId == a.TenantId && d.Id == id);
+            if (doc is null) return Results.NotFound();
+            if (doc.Type == PaperDocumentType.SupplierInvoice && !CanReview(a)) return Results.Forbid();
+            if (doc.State is DocumentState.Verified or DocumentState.Rejected)
+                return Results.Conflict(new { error = "Reviewed documents are locked. Upload a corrected version." });
+            var extension = new[] { ".pdf", ".jpg", ".png" }
+                .FirstOrDefault(ext => File.Exists(FileFor(c, a, id, ext)));
+            if (extension is null) return Results.NotFound(new { error = "Original file is missing." });
+            var result = await ExtractOcr(c, factory, FileFor(c, a, id, extension), extension, doc.Type);
+            await File.WriteAllTextAsync(FileFor(c, a, id, ".ocr.json"), JsonSerializer.Serialize(result, JsonOptions));
+            if (result.Status == "completed") {
+                doc.State = DocumentState.ReviewRequired;
+                Audit(db, a, "document.re-extracted-review-required", id);
+                await db.SaveChangesAsync();
+            }
+            return Results.Ok(new { ocrStatus = result.Status, ocrError = result.Error });
+        });
+
         api.MapPost("/documents/{id:guid}/decision", async (HttpContext h, TradeDb db, IConfiguration c, Guid id, ReviewInput input) =>
         {
             var a = ActorFor(h);
