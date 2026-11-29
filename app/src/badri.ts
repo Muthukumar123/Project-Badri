@@ -1,0 +1,84 @@
+// Real onboarding of Badri Traders (Bommadi, Dharmapuri) from the documents the owner supplied:
+// supplier tax invoices (PA Traders A000770 of 02-Nov-2026, Maha Enterprises MHHIN009140 of 10-Nov-2026) and the delivery and collection sheets of 12 and 14 Nov 2026.
+// Masters only: company, suppliers, products, beats, shops and one login per role. No stock, bills or dues are invented.
+// Shop names are copied from handwriting and must be checked by the owner. Passwords come from BADRI_USERS ("id:password;id:password"), never from this file.
+import type { FastifyInstance } from "fastify";
+import type { Db } from "./db.js";
+import { provisionTenant } from "./tenant.js";
+import { hashPassword, weakPassword } from "./security.js";
+
+export const BADRI = "Badri Traders";
+const ROLE_USERS: { id: string; name: string; role: string }[] = [
+  { id: "owner", name: "Owner", role: "Owner" }, { id: "manager", name: "Manager", role: "Manager" }, { id: "accounts", name: "Accounts", role: "Accounts" },
+  { id: "cashier", name: "Cashier", role: "Cashier" }, { id: "purchase", name: "Purchase", role: "Purchase" }, { id: "warehouse", name: "Warehouse", role: "Warehouse" },
+  { id: "packer", name: "Packer", role: "Packer" }, { id: "vijay", name: "Vijay", role: "Salesman" }, { id: "santhosh", name: "Santhosh", role: "Salesman" },
+  { id: "delivery", name: "Delivery", role: "Delivery" }, { id: "supervisor", name: "Supervisor", role: "Supervisor" }, { id: "auditor", name: "Auditor", role: "Auditor" },
+];
+const SUPPLIERS = [
+  { name: "PA Traders", gstin: "33CQAPP0616H1Z8", phone: "9943334491", payment_terms_days: 0 },
+  { name: "Maha Enterprises", gstin: "33BFCPS4752R1ZT", phone: "9443910343", payment_terms_days: 365 },
+];
+// sku, name, brand, hsn, MRP rupees, GST basis points (as printed on the supplier invoices)
+const PRODUCTS: [string, string, string, string, number, number][] = [
+  ["PA01", "Kopiko Cappu 12x240 Jar", "Kopiko", "17049020", 240, 500], ["PA02", "Choki Choki 12J x 115pcs x 4.5g", "Choki Choki", "18069020", 230, 500],
+  ["PA03", "Choki Stix 12 GBX 20 Pouch", "Choki Choki", "18069020", 200, 500], ["PA04", "Choki Choki XL Pack 12x40pcs", "Choki Choki", "18069020", 200, 500],
+  ["PA05", "Kopiko Cappu 48pc x 46pcs x 3.5gm", "Kopiko", "17049020", 50, 500], ["PA06", "Kopiko Cappu 32 Pouch x 100pcs x 3.5g", "Kopiko", "17049020", 100, 500],
+  ["PA07", "Malkiest Cheese Family 10x60pcs", "Malkiest", "19059020", 45, 500], ["PA08", "Kop Malkiest DC Family 60x144gm", "Malkiest", "19059020", 45, 500],
+  ["PA09", "Malkiest Cappuccino 60x144gr", "Malkiest", "19059020", 45, 500],
+  ["MH01", "Dettol Liquid Hand Wash Original 200ml (DLS175)", "Dettol", "34013090", 99, 1800], ["MH02", "Dettol Original Squeezy 100ml x96", "Dettol", "34013090", 35, 1800],
+  ["MH03", "Dettol Sanitiser 50ml Original SRP", "Dettol", "38089490", 35, 1800], ["MH04", "Dettol Soap Cool 150g Pack of 4", "Dettol", "34011190", 217, 500],
+  ["MH05", "Dettol Hand Wash Skincare 200ml (DLS175)", "Dettol", "34013090", 99, 1800], ["MH06", "Dettol Liquid Hand Wash Original Pump 180ml", "Dettol", "34013090", 105, 1800],
+  ["MH07", "Dettol Sanitiser 200ml x24", "Dettol", "38089490", 140, 1800], ["MH08", "Itchguard 12g", "Itchguard", "30049099", 67.66, 500],
+  ["MH09", "Moov 12x10gm PRC OF", "Moov", "30049011", 68, 500], ["MH10", "Moov Cream 4g + 25% Free x736 PRC OF", "Moov", "30049011", 15, 500],
+  ["MH11", "Moov Ointment 20gm PRC OF", "Moov", "30049011", 123, 500], ["MH12", "Moov Spray 35gm P60", "Moov", "30049011", 186, 500],
+  ["MH13", "Strepsils Orange Blister Jar 288", "Strepsils", "30049099", 840, 500], ["MH14", "Veet Cream Pure Normal 30g (144 pack)", "Veet", "33079010", 115, 1800],
+  ["MH15", "Veet Cream Cool 30gm (144 pk)", "Veet", "33079010", 115, 1800], ["MH16", "Veet Cream Sensitive 30gm (144 pk)", "Veet", "33079010", 115, 1800],
+  ["MH17", "Colin Trigger 500ml", "Colin", "34025000", 120, 1800], ["MH18", "Harpic Hygiene Citrus 26g x24", "Harpic", "34025000", 99, 1800],
+];
+const GK_ROAD = ["Shri Dhanush Dept", "Sathya Maligai", "SRM Maligai", "Sri Vinayaga Maligai", "Kumar Maligai (Vasi)", "RK Medicals", "Dhanshika Maligai", "Idhu Namma Kadai", "Angalamman Maligai", "Saravana Store",
+  "Angalamman S/M", "Local Customer", "Om Muruga", "Alagumayil", "Preethvi Maligai", "Selvam Maligai", "Baskar Maligai", "Santhosh Store", "Livein", "Sri Krishna S/M", "Malar", "Syed Peer Maligai", "Vinayaga Dept (Than)",
+  "Kovai Lala", "Shanmuga", "Naveen S/M", "ESU Dept", "Ganga", "Kavi Pharmacy", "Amman (GKR)", "Sri Lakshmi S/M", "Iyyappa", "Elango Maligai", "Jeevan S/M", "Kanagavalli Store", "Monesh S/M", "Mini Mart",
+  "Janani Department", "Sree Naa Super Market", "Aara Super Market", "Vinayaga Department", "Balasi Dept", "Lakshmi Maligai", "SP Muthu", "AKS Maligai", "Priyan S/M"];
+const BOMMIDI = ["Kumar Maligai", "Koriji Store", "Siva Sakthi Maligai", "Sakthi", "Raja", "Velmurugan Maligai", "Sakthi Maligai", "Sadosa", "ARK Store", "KSS Maligai", "RM", "Bala S/M"];
+
+export async function loadBadri(app: FastifyInstance, db: Db, spec: string | undefined) {
+  if (!spec) return;
+  const pw = new Map(spec.split(";").map((s) => s.trim().split(":") as [string, string]).filter((p) => p[0] && p[1]));
+  const key = BADRI.toLowerCase().replace(/ /g, "");
+  if (db.prepare("SELECT 1 FROM tenant WHERE lower(replace(name,' ',''))=?").get(key)) return;   // already onboarded
+  const ownerPw = pw.get("owner"); if (!ownerPw) { console.error("Badri onboarding skipped: no owner password"); return; }
+  const bad = weakPassword(ownerPw, "owner", "9943979998"); if (bad) { console.error("Badri onboarding skipped:", bad); return; }
+  const { tenantId } = provisionTenant(db, { name: BADRI, ownerPhone: "9943979998", ownerName: "Owner", ownerLoginId: "owner", password: ownerPw, district: "Dharmapuri", gstin: "33BRRPP4981Q1ZN" });
+  const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company: BADRI, user_id: "owner", password: ownerPw } });
+  if (r.statusCode !== 200) throw new Error("Badri owner sign-in failed");
+  const token = r.json().token as string;
+  const call = async (method: "POST", url: string, payload: any) => {
+    const res = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
+    if (res.statusCode >= 400) throw new Error(`${url} -> ${res.statusCode} ${res.body}`);
+    return res.json();
+  };
+  const ids = new Map<string, string>();
+  let n = 1;
+  for (const u of ROLE_USERS) {
+    if (u.id === "owner") continue;
+    const p = pw.get(u.id); if (!p) continue; n++;
+    const phone = `90000000${String(n).padStart(2, "0")}`;   // placeholder until the real person's number is entered
+    const c = await call("POST", "/api/users", { phone, user_id: u.id, display_name: u.name, roles: [u.role] });
+    ids.set(u.id, c.id);
+    db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0 WHERE id=?").run(hashPassword(p), c.id);
+  }
+  for (const s of SUPPLIERS) await call("POST", "/api/suppliers", s);
+  for (const [sku, name, brand, hsn, mrp, gst] of PRODUCTS) await call("POST", "/api/products", { sku_code: sku, name, brand, hsn, mrp_paise: Math.round(mrp * 100), gst_rate_bp: gst });
+  const beats: [string, string, number | undefined, string[], string][] = [["BOM", "Bommidi", undefined, BOMMIDI, "B"], ["GKR", "GK Road", undefined, GK_ROAD, "G"], ["BMP", "B.Mallapuram", 1, [], "M"]];
+  const beatId: Record<string, string> = {};
+  for (const [code, name, weekday, shops, pre] of beats) {
+    const b = await call("POST", "/api/beats", { code, name, weekday }); beatId[code] = b.id;
+    for (const [i, nm] of shops.entries()) await call("POST", "/api/retailers", { code: `${pre}${String(i + 1).padStart(3, "0")}`, name: nm, beat_id: b.id, beat_seq: i + 1, credit_days: 14 });
+  }
+  const duty = async (who: string, d: string, beat: string) => { if (ids.get(who)) await call("POST", `/api/beats/${beatId[beat]}/staff`, { user_id: ids.get(who), duty: d, valid_from: "2026-01-01" }); };
+  await duty("vijay", "Salesman", "BOM"); await duty("santhosh", "Salesman", "GKR");
+  for (const b of ["BOM", "GKR", "BMP"]) await duty("delivery", "Delivery", b);
+  // The earlier empty test company must not stay open next to the real one.
+  db.prepare("UPDATE tenant SET status='Suspended' WHERE id<>? AND lower(replace(name,' ',''))='demotraders'").run(tenantId);
+  console.log("Badri Traders onboarded: masters and role logins created");
+}

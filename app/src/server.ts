@@ -1,4 +1,5 @@
 import { buildApp } from "./app.js";
+import { loadBadri } from "./badri.js";
 import { openDb } from "./db.js";
 import { startOutboxTimer } from "./notify.js";
 import { provisionTenant } from "./tenant.js";
@@ -35,3 +36,4 @@ startOutboxTimer(db);
 const here = dirname(fileURLToPath(import.meta.url));
 const app = await buildApp({ db, secret, production, webRoot: process.env.WEB_ROOT ?? join(here, "../public") });
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: "0.0.0.0" });
+await loadBadri(app, db, process.env.BADRI_USERS).catch((e) => console.error("Badri onboarding failed:", e.message));
