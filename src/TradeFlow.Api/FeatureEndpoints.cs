@@ -137,7 +137,7 @@ public static class FeatureEndpoints
             Audit(db, a, "document.uploaded", id);
             await db.SaveChangesAsync();
             var result = await ExtractOcr(cfg, factory, path, extension, type);
-            await File.WriteAllTextAsync(FileFor(cfg, a, id, ".ocr.json"), JsonSerializer.Serialize(result));
+            await File.WriteAllTextAsync(FileFor(cfg, a, id, ".ocr.json"), JsonSerializer.Serialize(result, JsonOptions));
             if (result.Status == "completed") {
                 record.State = DocumentState.ReviewRequired;
                 Audit(db, a, "document.extracted-review-required", id);
