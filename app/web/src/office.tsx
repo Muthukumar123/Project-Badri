@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound } from "lucide-react";
+import { CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound, CalendarDays, BadgeCheck, Clock } from "lucide-react";
 import { api, ApiErr, fmtDate, rupees, type Me } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading } from "./ui";
@@ -15,19 +15,27 @@ export function Day() {
   const sum = (f: (x: any) => boolean) => (d?.totals ?? []).filter(f).reduce((s: number, x: any) => s + x.paise, 0);
   return (
     <div className="page">
-      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="date" />
+      <label className="datebtn"><CalendarDays size={22} aria-hidden /><span>{fmtDate(date)}</span><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t("pickDate")} /></label>
       <Err msg={err} />{!d && !err && <Loading />}
       {d && <>
-        <div className="stats">
-          <div className="card stat"><span className="muted">{t("day_total")}</span><b className="num">{rupees(sum(() => true))}</b></div>
-          <div className="card stat"><span className="muted">{t("clearedHere")}</span><b className="num" style={{ color: "var(--go)" }}>{rupees(sum((x) => x.status === "Cleared"))}</b></div>
-          <div className="card stat"><span className="muted">{t("receivedNotCleared")}</span><b className="num" style={{ color: "var(--wait)" }}>{rupees(sum((x) => ["Captured", "InHandover"].includes(x.status)))}</b></div>
-          <div className="card stat"><span className="muted">{t("shopsVisited")}</span><b className="num">{d.shops.length}</b></div>
+        <div className="banner">
+          <div className="kicker">{t("day_total")} · {d.shops.length} {t("shopsVisited")}</div>
+          <div className="big3">{rupees(sum(() => true))}</div>
         </div>
-        <div className="card"><table><thead><tr><th>{t("shops")}</th><th className="r">{t("billed")}</th><th className="r">{t("collected")}</th><th className="r">{t("owes")}</th></tr></thead>
-          <tbody>{d.shops.map((s: any) => <tr key={s.visit_id}><td>{s.name_ta || s.name}</td><td className="r num">{rupees(s.billed_paise)}</td>
-            <td className="r num">{s.collected_paise ? <span className={`pill ${s.cleared_paise >= s.collected_paise ? "go" : "wait"}`}>{rupees(s.collected_paise)}</span> : "–"}</td>
-            <td className="r num" style={{ color: s.shop_balance_paise > 0 ? "var(--stop)" : undefined }}>{rupees(s.shop_balance_paise)}</td></tr>)}</tbody></table></div>
+        <div className="stats">
+          <div className="card stat"><span className="chip go"><BadgeCheck size={20} aria-hidden /></span><span className="muted">{t("clearedHere")}</span><b className="num" style={{ color: "var(--go)" }}>{rupees(sum((x) => x.status === "Cleared"))}</b></div>
+          <div className="card stat"><span className="chip wait"><Clock size={20} aria-hidden /></span><span className="muted">{t("receivedNotCleared")}</span><b className="num" style={{ color: "var(--wait)" }}>{rupees(sum((x) => ["Captured", "InHandover"].includes(x.status)))}</b></div>
+        </div>
+        {d.shops.map((s: any) => (
+          <div key={s.visit_id} className="card">
+            <div className="row"><b className="grow name" style={{ fontSize: 18 }}>{s.name_ta || s.name}</b>{s.collected_paise > 0 && <span className={`pill ${s.cleared_paise >= s.collected_paise ? "go" : "wait"}`}>{s.cleared_paise >= s.collected_paise ? <BadgeCheck size={15} aria-hidden /> : <Clock size={15} aria-hidden />}{rupees(s.collected_paise)}</span>}</div>
+            <div className="dayrow">
+              <div><span>{t("billed")}</span><b className="num">{rupees(s.billed_paise)}</b></div>
+              <div><span>{t("collected")}</span><b className="num">{s.collected_paise ? rupees(s.collected_paise) : "–"}</b></div>
+              <div><span>{t("owes")}</span><b className="num" style={{ color: s.shop_balance_paise > 0 ? "var(--stop)" : undefined }}>{rupees(s.shop_balance_paise)}</b></div>
+            </div>
+          </div>
+        ))}
       </>}
     </div>
   );

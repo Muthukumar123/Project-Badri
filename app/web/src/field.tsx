@@ -1,12 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins } from "lucide-react";
-import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, toPaise, typed, type Me, type Visit } from "./api";
+import { Banknote, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
+import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
 
 export const go = (h: string) => { location.hash = h; };
 const shopName = (v: { name: string; name_ta: string | null }, ta: boolean) => (ta && v.name_ta) || v.name;
 const msg = (e: unknown, t: ReturnType<typeof useT>) => (e instanceof ApiErr ? (e.code === "bad_login" ? t("wrongLogin") : e.code === "locked" ? t("locked") : e.message) : t("saveFailed"));
+
+const avClass = (name: string) => ["", "a1", "a2", "a3", "a4"][(name.codePointAt(0) ?? 0) % 5];
+
+/** The day at a glance for the person on the route: how many shops are done, money collected, money still owed. */
+function DayBanner({ rows }: { rows: Visit[] }) {
+  const t = useT();
+  const done = rows.filter((v) => v.collected_paise > 0 || v.status === "Done" || v.status === "ShopClosed").length;
+  const collected = rows.reduce((a, v) => a + v.collected_paise, 0);
+  const owed = rows.reduce((a, v) => a + Math.max(0, v.shop_balance_paise ?? 0), 0);
+  const pct = rows.length ? Math.round((done / rows.length) * 100) : 0;
+  return (
+    <div className="banner">
+      <div className="kicker">{t("todayRoute")} · {fmtDate(todayISO())}</div>
+      <div className="big3">{done}/{rows.length} <span style={{ fontSize: 16, fontWeight: 600 }}>{t("shopsDone")}</span></div>
+      <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: pct + "%" }} /></div>
+      <div className="cols"><div><span>{t("collected")}</span><b>{rupees(collected)}</b></div>{rows.some((v) => v.shop_balance_paise !== undefined) && <div><span>{t("stillOwed")}</span><b>{rupees(owed)}</b></div>}</div>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- today's shops
 export function Shops({ me }: { me: Me }) {
@@ -21,6 +40,7 @@ export function Shops({ me }: { me: Me }) {
   return (
     <div className="page">
       <Err msg={err} />
+      {rows && rows.length > 0 && <DayBanner rows={rows} />}
       {!simple && <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />}
       {!rows && !err && <Loading />}
       {rows && !rows.length && <div className="card muted">{t("noShops")}</div>}
@@ -28,15 +48,16 @@ export function Shops({ me }: { me: Me }) {
         const done = v.collected_paise > 0 || v.status === "Done", closed = v.status === "ShopClosed";
         return (
           <button key={v.visit_id} className={`shop ${closed ? "closed" : done ? "done" : ""}`} onClick={() => go(`#/shop/${v.retailer_id}`)}>
-            <div className="avatar" aria-hidden>{closed ? "✕" : initial(shopName(v, ta))}</div>
+            <div className={`avatar ${avClass(shopName(v, ta))}`} aria-hidden>{closed ? "✕" : initial(shopName(v, ta))}</div>
             <div className="grow">
               <div className="name">{shopName(v, ta)}</div>
-              <div className="sub">{[v.village, v.landmark].filter(Boolean).join(" · ")}</div>
+              <div className="sub">{v.village && <MapPin size={14} aria-hidden />}{[v.village, v.landmark].filter(Boolean).join(" · ")}</div>
               {v.shop_balance_paise !== undefined && <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                 <span className={`pill ${v.shop_balance_paise > 0 ? "stop" : "go"}`}>{t("owes")} {rupees(v.shop_balance_paise)}</span>
                 {v.collected_paise > 0 && <span className={`pill ${v.cleared_paise >= v.collected_paise ? "go" : "wait"}`}>{t("collected")} {rupees(v.collected_paise)}</span>}
               </div>}
             </div>
+            <ChevronRight className="chev" size={22} aria-hidden />
           </button>
         );
       })}
@@ -180,7 +201,7 @@ export function Handover() {
       <Err msg={err} />
       {mine.filter((h) => ["RecountRequested", "Rejected"].includes(h.status)).map((h) => <div key={h.handover_id} className="err">{h.handover_no}: {h.status}</div>)}
       {!day ? <div className="card muted">{t("noCash")}</div> : <>
-        <div className="card"><div className="muted">{t("toHandOver")} · {day.business_date}</div><div className="num" style={{ fontSize: 36 }}>{rupees(day.expected_paise)}</div></div>
+        <div className="card"><div className="muted">{t("toHandOver")} · {fmtDate(day.business_date)}</div><div className="num" style={{ fontSize: 36 }}>{rupees(day.expected_paise)}</div></div>
         <h2>{t("countNotes")}</h2>
         {DENOMS.map((d) => <div key={d} className="card row"><div className="grow num" style={{ fontSize: 24 }}>₹{d}</div><Stepper value={counts[d] ?? 0} onChange={(n) => setCounts({ ...counts, [d]: n })} /></div>)}
         <label className="f">{t("coins")} (₹)<input inputMode="decimal" value={coinsText} placeholder="0.00" onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ""); if (/^\d*\.?\d{0,2}$/.test(v)) setCoinsText(v); }} /></label>

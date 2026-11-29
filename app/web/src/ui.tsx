@@ -1,16 +1,25 @@
-import type { ReactNode } from "react";
-import { Delete } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Delete, WifiOff } from "lucide-react";
 import { useLang, setLang, useT } from "./i18n";
+import { LogoMark } from "./Logo";
 
-export function Top({ title, left, right }: { title: string; left?: ReactNode; right?: ReactNode }) {
+export function Top({ title, sub, left, right }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode }) {
   const [lang] = useLang();
   return (
     <header className="top">
-      {left}<h1>{title}</h1>
+      {left ?? <LogoMark size={38} tile="#2B3CA8" />}
+      <div className="who"><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
       <button aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
       {right}
     </header>
   );
+}
+
+/** Warns, in the open, when the phone has lost its internet: money screens cannot save without it. */
+export function OfflineBar() {
+  const t = useT(); const [on, setOn] = useState(navigator.onLine);
+  useEffect(() => { const u = () => setOn(true), d = () => setOn(false); addEventListener("online", u); addEventListener("offline", d); return () => { removeEventListener("online", u); removeEventListener("offline", d); }; }, []);
+  return on ? null : <div className="notice off" role="alert"><WifiOff size={20} aria-hidden />{t("offline")}</div>;
 }
 
 export function Err({ msg }: { msg: string | null }) { return msg ? <div className="err" role="alert">{msg}</div> : null; }

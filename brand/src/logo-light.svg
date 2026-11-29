@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 120" width="380" height="120"><g transform="translate(6,12) scale(.96)"><rect width="96" height="96" rx="22" fill="#16205A"/>
+<path d="M23 28 L48 76 L73 28" fill="none" stroke="#fff" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M48 8 C61 20 61 38 48 52 C35 38 35 20 48 8Z" fill="#F2A900"/>
+<path d="M48 20 L48 40" stroke="#16205A" stroke-width="2.6" stroke-linecap="round" opacity=".9"/></g>
+<text x="112" y="62" font-family="Inter" font-weight="700" font-size="48" letter-spacing="-1.2" fill="#16205A">Vazhi</text>
+<text x="113" y="95" font-family="Noto Sans Tamil" font-weight="700" font-size="21" fill="#F2A900">வழி<tspan font-family="Inter" font-weight="500" font-size="13.5" letter-spacing="2.2" fill="#5B6486" dx="12">DISTRIBUTION OS</tspan></text></svg>

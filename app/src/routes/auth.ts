@@ -144,6 +144,7 @@ function profile(db: AppOpts["db"], tenantId: string, userId: string) {
   const roles = (db.prepare("SELECT role FROM user_role WHERE tenant_id=? AND user_id=?").all(tenantId, userId) as any[]).map((r) => r.role);
   const perms = (db.prepare(`SELECT DISTINCT permission_code c FROM role_permission WHERE tenant_id=? AND allowed=1 AND role IN (${roles.map(() => "?").join(",")})`).all(tenantId, ...roles) as any[]).map((r) => r.c);
   const allPerms = roles.includes("Owner") ? (db.prepare("SELECT DISTINCT permission_code c FROM role_permission WHERE tenant_id=?").all(tenantId) as any[]).map((r) => r.c) : perms;
-  return { user: u, business: t, roles, permissions: allPerms };
+  const sub = db.prepare("SELECT status, trial_ends_at FROM subscription WHERE tenant_id=? AND status IN ('Trial','Active','PastDue') LIMIT 1").get(tenantId) as any;
+  return { user: u, business: t, roles, permissions: allPerms, subscription: sub ?? null };
 }
 export type { Ctx };
