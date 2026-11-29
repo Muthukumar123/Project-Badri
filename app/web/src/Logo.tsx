@@ -1,13 +1,17 @@
 import { brand } from "./brand";
 
-/** The Naanayam mark: a gold coin with a tick. Naanayam means both "coin" and "honesty, good credit standing". */
+/** The Naanayam mark: a stack of gold coins, the top one ticked. Naanayam means both "coin" and "honesty, good credit standing". */
 export function LogoMark({ size = 36, tile = "#16205A" }: { size?: number; tile?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" role="img" aria-label={brand.name} style={{ flex: "none" }}>
       <rect width="96" height="96" rx="22" fill={tile} />
-      <circle cx="48" cy="48" r="30" fill="#F2A900" />
-      <circle cx="48" cy="48" r="24" fill="none" stroke={tile} strokeWidth="2.5" opacity=".5" />
-      <path d="M35 49 L45 59 L63 38" fill="none" stroke={tile} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M24 55 v10 a24 9 0 0 0 48 0 v-10Z" fill="#C98A00" />
+      <ellipse cx="48" cy="55" rx="24" ry="9" fill="#F2A900" />
+      <path d="M24 43 v10 a24 9 0 0 0 48 0 v-10Z" fill="#C98A00" />
+      <ellipse cx="48" cy="43" rx="24" ry="9" fill="#F2A900" />
+      <path d="M24 31 v10 a24 9 0 0 0 48 0 v-10Z" fill="#C98A00" />
+      <ellipse cx="48" cy="31" rx="24" ry="9" fill="#F2A900" />
+      <path d="M39 31 L45 36 L57 26" fill="none" stroke={tile} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 120" width="380" height="120"><rect width="380" height="120" fill="#0F1740"/><g transform="translate(6,12) scale(.96)"><rect width="96" height="96" rx="22" fill="#16205A"/>
-<circle cx="48" cy="48" r="30" fill="#F2A900"/>
-<circle cx="48" cy="48" r="24" fill="none" stroke="#16205A" stroke-width="2.5" opacity=".5"/>
-<path d="M35 49 L45 59 L63 38" fill="none" stroke="#16205A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 120" width="430" height="120"><rect width="430" height="120" fill="#0F1740"/><g transform="translate(6,12) scale(.96)"><rect width="96" height="96" rx="22" fill="#16205A"/>
+<path d="M24 55 v10 a24 9 0 0 0 48 0 v-10Z" fill="#C98A00"/>
+<ellipse cx="48" cy="55" rx="24" ry="9" fill="#F2A900"/>
+<path d="M24 43 v10 a24 9 0 0 0 48 0 v-10Z" fill="#C98A00"/>
+<ellipse cx="48" cy="43" rx="24" ry="9" fill="#F2A900"/>
+<path d="M24 31 v10 a24 9 0 0 0 48 0 v-10Z" fill="#C98A00"/>
+<ellipse cx="48" cy="31" rx="24" ry="9" fill="#F2A900"/>
+<path d="M39 31 L45 36 L57 26" fill="none" stroke="#16205A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
 <text x="112" y="62" font-family="Inter" font-weight="700" font-size="48" letter-spacing="-1.2" fill="#FFFFFF">Naanayam</text>
 <text x="113" y="95" font-family="Noto Sans Tamil" font-weight="700" font-size="21" fill="#F2A900">நாணயம்<tspan font-family="Inter" font-weight="500" font-size="13.5" letter-spacing="2.2" fill="#C7CCF0" dx="12">DISTRIBUTION OS</tspan></text></svg>
