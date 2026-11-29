@@ -43,11 +43,11 @@ public static class AiRoutes
             async Task<IResult> (string id, HttpContext context, PilotStore store) =>
             {
                 if (!context.User.IsInRole("Owner")) return Results.Forbid();
-                return Results.Ok(await store.Read(d => {
+                return await store.Read<IResult>(d => {
                     var item = PilotStore.ById(d.Root!.Element("documents")!, id);
-                    if (item is null) return new { exists = false, status = "Not found", lines = new object[0] };
+                    if (item is null) return Results.NotFound();
                     var scan = item.Element("ocr");
-                    return new {
+                    return Results.Ok(new {
                         exists = true,
                         status = PilotStore.Attr(item,"ocrStatus") is string st && st.Length>0 ? st : "Not scanned",
                         model = PilotStore.Attr(item,"ocrModel"),
@@ -60,8 +60,8 @@ public static class AiRoutes
                             corrected = PilotStore.Attr(x,"corrected"),
                             reviewStatus = PilotStore.Attr(x,"reviewStatus")
                         }).Cast<object>().ToArray() ?? Array.Empty<object>()
-                    };
-                }));
+                    });
+                });
             });
 
         api.MapPost("/documents/{id}/ocr",
