@@ -1,0 +1,37 @@
+name: Check Badri AI/OCR and SQL readiness without reading secrets
+on:
+  push:
+    branches:
+      - feature/azure-identity-and-deployment-foundation
+    paths:
+      - '.github/workflows/v3-check-provider-readiness.yml'
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: 0b055085-26ad-4dbb-817b-6ee7a6c2d52a
+          tenant-id: e40f632c-d3b5-415e-bc51-7a06c131e0dd
+          subscription-id: 36ed0aa4-e3dd-404b-b210-4a6e4dc38c74
+      - name: Required provider App Service settings present (names only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          names=$(az webapp config appsettings list -g badritradersPOC -n badritraders --query '[].name' -o tsv)
+          for key in OPENAI_API_KEY OPENAI_MODEL DOCUMENT_INTELLIGENCE_ENDPOINT DOCUMENT_INTELLIGENCE_KEY; do
+            if grep -Fxq "$key" <<<"$names"; then echo "$key is present"; else echo "$key is NOT configured"; fi
+          done
+          echo "No provider secret or value was printed."
+      - name: Detect whether deployment identity may read SQL resources
+        shell: bash
+        run: |
+          if az sql server list -g badritradersPOC --query '[].name' -o tsv >/dev/null 2>&1; then
+            echo "SQL resource visibility: authorized."
+          else
+            echo "SQL resource visibility: NOT authorized (requires Azure RBAC)."
+          fi
