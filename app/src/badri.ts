@@ -45,10 +45,22 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
   if (!spec) return;
   const pw = new Map(spec.split(";").map((s) => s.trim().split(":") as [string, string]).filter((p) => p[0] && p[1]));
   const key = BADRI.toLowerCase().replace(/ /g, "");
-  if (db.prepare("SELECT 1 FROM tenant WHERE lower(replace(name,' ',''))=?").get(key)) return;   // already onboarded
   const ownerPw = pw.get("owner"); if (!ownerPw) { console.error("Badri onboarding skipped: no owner password"); return; }
   const bad = weakPassword(ownerPw, "owner", "9943979998"); if (bad) { console.error("Badri onboarding skipped:", bad); return; }
-  const { tenantId } = provisionTenant(db, { name: BADRI, ownerPhone: "9943979998", ownerName: "Owner", ownerLoginId: "owner", password: ownerPw, district: "Dharmapuri", gstin: "33BRRPP4981Q1ZN" });
+  const existing = db.prepare("SELECT id FROM tenant WHERE lower(replace(name,' ',''))=?").get(key) as { id: string } | undefined;
+  let tenantId: string;
+  if (existing) {
+    // The company was already created by the start-up bootstrap (phone number as user ID, a PIN nobody here knows). Finish it: the same owner user becomes "owner" with the given password.
+    if (db.prepare("SELECT 1 FROM app_user WHERE tenant_id=? AND login_id='owner'").get(existing.id)) return;   // already onboarded
+    if ((db.prepare("SELECT COUNT(*) n FROM product WHERE tenant_id=?").get(existing.id) as any).n) { console.error("Badri onboarding skipped: the company already has products"); return; }
+    tenantId = existing.id;
+    const o = db.prepare("SELECT u.id FROM app_user u JOIN user_role r ON r.user_id=u.id AND r.role='Owner' WHERE u.tenant_id=? ORDER BY u.rowid LIMIT 1").get(tenantId) as { id: string } | undefined;
+    if (!o) { console.error("Badri onboarding skipped: company has no owner"); return; }
+    db.prepare("UPDATE app_user SET login_id='owner', login_phone=?, pin_hash=?, failed_pin_count=0, display_name='Owner' WHERE id=?").run("9943979998", hashPassword(ownerPw), o.id);
+    db.prepare("UPDATE tenant SET gstin=COALESCE(gstin,'33BRRPP4981Q1ZN'), owner_phone='9943979998' WHERE id=?").run(tenantId);
+  } else {
+    tenantId = provisionTenant(db, { name: BADRI, ownerPhone: "9943979998", ownerName: "Owner", ownerLoginId: "owner", password: ownerPw, district: "Dharmapuri", gstin: "33BRRPP4981Q1ZN" }).tenantId;
+  }
   const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company: BADRI, user_id: "owner", password: ownerPw } });
   if (r.statusCode !== 200) throw new Error("Badri owner sign-in failed");
   const token = r.json().token as string;
