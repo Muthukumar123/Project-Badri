@@ -6,20 +6,20 @@
 </filter>
 <mask id="mask-0">
 <g filter="url(#filter-remove-color)">
-<rect x="-9.6" y="-9.6" width="115.2" height="115.2" fill="rgb(0%, 0%, 0%)" fill-opacity="0.9"/>
+<rect x="-9.6" y="-9.6" width="115.2" height="115.2" fill="rgb(0%, 0%, 0%)" fill-opacity="0.5"/>
 </g>
 </mask>
 <clipPath id="clip-0">
 <rect x="0" y="0" width="96" height="96"/>
 </clipPath>
-<g id="source-9" clip-path="url(#clip-0)">
-<path fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="miter" stroke="rgb(8.627451%, 12.54902%, 35.294118%)" stroke-opacity="1" stroke-miterlimit="4" d="M 48 20 L 48 40 "/>
+<g id="source-8" clip-path="url(#clip-0)">
+<path fill="none" stroke-width="2.5" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(8.627451%, 12.54902%, 35.294118%)" stroke-opacity="1" stroke-miterlimit="4" d="M 72 48 C 72 61.253906 61.253906 72 48 72 C 34.746094 72 24 61.253906 24 48 C 24 34.746094 34.746094 24 48 24 C 61.253906 24 72 34.746094 72 48 Z M 72 48 "/>
 </g>
 </defs>
 <path fill-rule="nonzero" fill="rgb(8.627451%, 12.54902%, 35.294118%)" fill-opacity="1" d="M 22 0 L 74 0 C 86.148438 0 96 9.851562 96 22 L 96 74 C 96 86.148438 86.148438 96 74 96 L 22 96 C 9.851562 96 0 86.148438 0 74 L 0 22 C 0 9.851562 9.851562 0 22 0 Z M 22 0 "/>
-<path fill="none" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round" stroke="rgb(100%, 100%, 100%)" stroke-opacity="1" stroke-miterlimit="4" d="M 23 28 L 48 76 L 73 28 "/>
-<path fill-rule="nonzero" fill="rgb(94.901961%, 66.27451%, 0%)" fill-opacity="1" d="M 48 8 C 61 20 61 38 48 52 C 35 38 35 20 48 8 Z M 48 8 "/>
+<path fill-rule="nonzero" fill="rgb(94.901961%, 66.27451%, 0%)" fill-opacity="1" d="M 78 48 C 78 64.570312 64.570312 78 48 78 C 31.429688 78 18 64.570312 18 48 C 18 31.429688 31.429688 18 48 18 C 64.570312 18 78 31.429688 78 48 Z M 78 48 "/>
 <g mask="url(#mask-0)">
-<use xlink:href="#source-9"/>
+<use xlink:href="#source-8"/>
 </g>
+<path fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke="rgb(8.627451%, 12.54902%, 35.294118%)" stroke-opacity="1" stroke-miterlimit="4" d="M 35 49 L 45 59 L 63 38 "/>
 </svg>

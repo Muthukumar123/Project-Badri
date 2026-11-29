@@ -1,13 +1,13 @@
 import { brand } from "./brand";
 
-/** The Vazhi mark: a V (the way) with a golden leaf-blade rising from it (the vel, and growth). */
+/** The Naanayam mark: a gold coin with a tick. Naanayam means both "coin" and "honesty, good credit standing". */
 export function LogoMark({ size = 36, tile = "#16205A" }: { size?: number; tile?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" role="img" aria-label={brand.name} style={{ flex: "none" }}>
       <rect width="96" height="96" rx="22" fill={tile} />
-      <path d="M23 28 L48 76 L73 28" fill="none" stroke="#fff" strokeWidth="9.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M48 8 C61 20 61 38 48 52 C35 38 35 20 48 8Z" fill="#F2A900" />
-      <path d="M48 20 L48 40" stroke={tile} strokeWidth="2.6" strokeLinecap="round" opacity=".9" />
+      <circle cx="48" cy="48" r="30" fill="#F2A900" />
+      <circle cx="48" cy="48" r="24" fill="none" stroke={tile} strokeWidth="2.5" opacity=".5" />
+      <path d="M35 49 L45 59 L63 38" fill="none" stroke={tile} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 // Tamil wording is a first draft. A native Tamil speaker from the trade must review it before go-live.
 const ta = {
-  appName: "வழி", signIn: "உள்ளே வாருங்கள்", phone: "போன் நம்பர்", pin: "ரகசிய எண் (PIN)", enter: "உள்ளே", wrongLogin: "போன் நம்பர் அல்லது PIN தவறு", locked: "பல முறை தவறு. 15 நிமிடம் கழித்து முயலுங்கள்",
+  appName: "நாணயம்", signIn: "உள்ளே வாருங்கள்", phone: "போன் நம்பர்", pin: "ரகசிய எண் (PIN)", enter: "உள்ளே", wrongLogin: "போன் நம்பர் அல்லது PIN தவறு", locked: "பல முறை தவறு. 15 நிமிடம் கழித்து முயலுங்கள்",
   chooseBusiness: "எந்த கடை?", signOut: "வெளியேறு", today: "இன்று", shops: "கடைகள்", dues: "பாக்கி", handover: "ஒப்படைப்பு", approvals: "ஒப்புதல்", staff: "ஊழியர்கள்", day: "கணக்கு",
   noShops: "இன்று கடைகள் இல்லை", bill: "பில்", collect: "பணம் வாங்கு", closed: "கடை மூடியது", call: "அழை", owes: "பாக்கி", collected: "வசூல்", billed: "பில்",
   amount: "எவ்வளவு?", howPaid: "எப்படி கொடுத்தார்?", cash: "ரொக்கம்", upi: "UPI", cheque: "செக்", bank: "வங்கி", next: "அடுத்து", back: "பின்னால்", confirm: "சரி, பதிவு செய்", no: "இல்லை",
@@ -21,7 +21,7 @@ const ta = {
 } as const;
 
 const en: Record<keyof typeof ta, string> = {
-  appName: "Vazhi", signIn: "Sign in", phone: "Phone number", pin: "PIN", enter: "Enter", wrongLogin: "Phone or PIN is wrong", locked: "Too many wrong tries. Try after 15 minutes",
+  appName: "Naanayam", signIn: "Sign in", phone: "Phone number", pin: "PIN", enter: "Enter", wrongLogin: "Phone or PIN is wrong", locked: "Too many wrong tries. Try after 15 minutes",
   chooseBusiness: "Which business?", signOut: "Sign out", today: "Today", shops: "Shops", dues: "Dues", handover: "Handover", approvals: "Approvals", staff: "Staff", day: "Day book",
   noShops: "No shops today", bill: "Bill", collect: "Collect money", closed: "Shop closed", call: "Call", owes: "Owes", collected: "Collected", billed: "Billed",
   amount: "How much?", howPaid: "How did they pay?", cash: "Cash", upi: "UPI", cheque: "Cheque", bank: "Bank", next: "Next", back: "Back", confirm: "Yes, save it", no: "No",
