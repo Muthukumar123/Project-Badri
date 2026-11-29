@@ -11,6 +11,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__TradeDb: "Data Source=/data/tradeflow.db"
       BADRI_DOCUMENT_ROOT: /data/private-documents
+      BADRI_DATA_PROTECTION_ROOT: /data/keyring
       BADRI_USERS_JSON: '${BADRI_USERS_JSON:?Set user credentials in .env}'
       OPENAI_API_KEY: '${OPENAI_API_KEY:-}'
       OPENAI_MODEL: '${OPENAI_MODEL:-gpt-4.1-mini}'
