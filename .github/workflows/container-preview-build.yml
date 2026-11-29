@@ -47,6 +47,30 @@ jobs:
             -H 'Content-Type: application/json' -H 'X-Requested-With: BadriPortal' \
             --data '{"username":"owner","password":"ci-temporary-do-not-use"}' | grep -q 'Owner'
           curl -fsS -b /tmp/cookies http://127.0.0.1:5090/api/v1/retailers | grep -q '\\['
+          # Exercise real persistent business workflows and actual generated PDF bytes.
+          shop_json=$(curl -fsS -b /tmp/cookies -X POST http://127.0.0.1:5090/api/v1/retailers \
+            -H 'X-Requested-With: BadriPortal' -H 'Content-Type: application/json' \
+            --data '{"name":"CI Test Store","beat":"Bommidi","unspecifiedOpeningDue":0}')
+          shop_id=$(printf '%s' "$shop_json" | jq -r '.id')
+          test -n "$shop_id"
+          bill_json=$(curl -fsS -b /tmp/cookies -X POST http://127.0.0.1:5090/api/v1/opening-bills \
+            -H 'X-Requested-With: BadriPortal' -H 'Content-Type: application/json' \
+            --data "{\"retailerId\":\"$shop_id\",\"billNo\":\"CI-INV-01\",\"amount\":450,\"dueDate\":\"2026-12-01\"}")
+          bill_id=$(printf '%s' "$bill_json" | jq -r '.id')
+          receipt_json=$(curl -fsS -b /tmp/cookies -X POST http://127.0.0.1:5090/api/v1/collections \
+            -H 'X-Requested-With: BadriPortal' -H 'Idempotency-Key: ci-receipt-1' -H 'Content-Type: application/json' \
+            --data "{\"retailerId\":\"$shop_id\",\"billId\":\"$bill_id\",\"legacyBillNo\":null,\"amount\":100,\"mode\":\"Cash\",\"bankReference\":null}")
+          receipt_id=$(printf '%s' "$receipt_json" | jq -r '.id')
+          curl -fsS -b /tmp/cookies "http://127.0.0.1:5090/api/v1/collections/$receipt_id/receipt.pdf" -o /tmp/receipt.pdf
+          test "$(head -c 4 /tmp/receipt.pdf)" = '%PDF'
+          upload_json=$(curl -fsS -b /tmp/cookies -X POST http://127.0.0.1:5090/api/v1/documents/upload \
+            -H 'X-Requested-With: BadriPortal' \
+            -F 'type=CollectionSheet' -F 'file=@/tmp/receipt.pdf;type=application/pdf')
+          printf '%s' "$upload_json" | grep -q 'not-configured'
+          doc_id=$(printf '%s' "$upload_json" | jq -r '.id')
+          curl -fsS -b /tmp/cookies "http://127.0.0.1:5090/api/v1/documents/$doc_id/file" -o /tmp/doc.pdf
+          cmp /tmp/receipt.pdf /tmp/doc.pdf
+
       - name: Confirm localhost-only preview and no demo bank verification endpoint
         run: |
           grep -F '127.0.0.1:5090:8080' compose.preview.yml
