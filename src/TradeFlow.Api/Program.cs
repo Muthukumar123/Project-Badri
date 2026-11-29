@@ -201,10 +201,8 @@ static void Log(TradeDb db,Actor a,string action,Guid id)=>db.Audits.Add(new Aud
 public record CreateRetailer(string Name,string Beat,decimal UnspecifiedOpeningDue);
 public record CreateOpeningBill(Guid RetailerId,string BillNo,decimal Amount,DateOnly DueDate);
 public record CapturePayment(Guid RetailerId,Guid? BillId,string? LegacyBillNo,decimal Amount,PaymentMode Mode,string? BankReference);
-public record VerifyDemo(string Reference);
 public record SubmitCash(DateOnly Date,Dictionary<int,int> Denominations,string? Reason);
 public record ApproveCash(string? ReviewReason);
 public record CreateHc(Guid RetailerId,Guid? BillId,string? LegacyBillNo,decimal Amount,string? Marker);
 public record HcDecision(bool Accept,string Reason);
-public record NewDocument(PaperDocumentType Type,string Filename);
 public partial class Program{}
