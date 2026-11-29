@@ -1,0 +1,39 @@
+name: R3 read-only Azure relational database inventory
+on:
+  push:
+    branches:
+      - feature/azure-identity-and-deployment-foundation
+    paths:
+      - '.github/workflows/v3-azure-inventory-readonly.yml'
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Azure OIDC (existing authorized identity)
+        uses: azure/login@v2
+        with:
+          client-id: 0b055085-26ad-4dbb-817b-6ee7a6c2d52a
+          tenant-id: e40f632c-d3b5-415e-bc51-7a06c131e0dd
+          subscription-id: 36ed0aa4-e3dd-404b-b210-4a6e4dc38c74
+      - name: Inventory only — do not create or alter Azure resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          az account set --subscription 36ed0aa4-e3dd-404b-b210-4a6e4dc38c74
+          test "$(az account show --query id -o tsv)" = "36ed0aa4-e3dd-404b-b210-4a6e4dc38c74"
+          echo "=== Azure SQL logical servers in existing resource group ==="
+          az sql server list -g badritradersPOC --query '[].{name:name,location:location,fullyQualifiedDomainName:fullyQualifiedDomainName}' -o table
+          echo "=== Database names and free-tier eligibility per SQL server ==="
+          for svr in $(az sql server list -g badritradersPOC --query '[].name' -o tsv); do
+            echo "SERVER: $svr"
+            az sql db list -g badritradersPOC -s "$svr" --query '[].{name:name,status:status,sku:sku.name,useFreeLimit:useFreeLimit,freeLimitExhaustionBehavior:freeLimitExhaustionBehavior}' -o table
+          done
+          echo "=== Storage account names / security options ==="
+          az storage account list -g badritradersPOC --query '[].{name:name,location:location,kind:kind,httpsOnly:enableHttpsTrafficOnly}' -o table
+          echo "=== Existing App Service and identity (no secrets) ==="
+          az webapp show -g badritradersPOC -n badritraders --query '{name:name,state:state,host:defaultHostName,identityType:identity.type}' -o json
+          echo "Read-only inventory complete. No Azure resource or application data modified."
