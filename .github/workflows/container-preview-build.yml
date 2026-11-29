@@ -46,7 +46,7 @@ jobs:
           curl -fsS -c /tmp/cookies -X POST http://127.0.0.1:5090/auth/login \
             -H 'Content-Type: application/json' -H 'X-Requested-With: BadriPortal' \
             --data '{"username":"owner","password":"ci-temporary-do-not-use"}' | grep -q 'Owner'
-          curl -fsS -b /tmp/cookies http://127.0.0.1:5090/api/v1/retailers | grep -q '\\['
+          curl -fsS -b /tmp/cookies http://127.0.0.1:5090/api/v1/retailers | grep -Fq '['
           # Exercise real persistent business workflows and actual generated PDF bytes.
           shop_json=$(curl -fsS -b /tmp/cookies -X POST http://127.0.0.1:5090/api/v1/retailers \
             -H 'X-Requested-With: BadriPortal' -H 'Content-Type: application/json' \
