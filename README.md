@@ -1,70 +1,29 @@
-# Badri TradeFlow SaaS — Independent Repository
+# Badri TradeFlow — Dharmapuri trader platform
 
-> **Status:** Initial **.NET 10/C# collections-first implementation scaffold**, not a production product. This is a **standalone** project; it has no dependency on `document-upload-processing` or BCS ONE.
+This repo now contains a working public homepage (`/`) and a role-protected trader portal (`/app`) served by the same React + ASP.NET Core container. It is **not publicly deployed on Azure yet** and is **not a fully completed supply-chain product**.
 
-## Why this code exists
+## Implemented
 
-The evidence-based v2.0 review changes the roadmap to **capture-first**: employees capture money at a shop, immediately issue a receipt, and the owner closes the day's cash. Uploading handwritten collection/delivery PDFs is a temporary bridge, not the primary daily workflow. The detailed requirements and original-source transcriptions are in `docs/BADRI_TRADEFLOW_REQUIREMENTS_v2.0.md`.
+- Tamil/English mobile-first marketing site with working portal navigation.
+- Username/password sign-in backed entirely by server-side `BADRI_USERS_JSON`, HTTP-only session cookies, Owner/Accounts/Salesman roles, and server-derived tenant identity. No Entra or client-provided X-Dev role headers.
+- Retailers, opening bills, payment capture, pending/cleared status, receivables, cash counting/handover, owner approval, and real receipt PDF downloads.
+- Actual private PDF/JPG/PNG uploads (15 MB max), authenticated originals, reviewed document statuses, and real Azure AI Document Intelligence OCR integration when credentials are configured.
+- Real OpenAI Responses-powered workflow chatbot when a server API key is configured; without it the app reports unavailability instead of faking answers.
+- SQLite local persistence and optional Azure SQL provider. The demo bank-verification endpoint has been removed; no screenshot can clear a bank payment.
+- Human review of extracted invoice evidence does **not** post inventory or money automatically.
 
-## Stack
+## Run locally
 
-- Backend: ASP.NET Core 10/C# 14 Web API, Entity Framework Core 10; SQLite for *local development only*, Azure SQL for production after migrations and security work.
-- Frontend: React + TypeScript + Vite; orange-and-cream Tamil Nadu-friendly UI, with initial English/Tamil labels.
-- Production target: Azure SQL, private Azure Blob Storage, queue + .NET worker, Azure AI Document Intelligence (human verification), OIDC authentication, managed identity and audit.
-- Architecture: modular monolith planned, no premature microservices.
-
-## Included in this starter
-
-- Tenant-scoped **development-only** API endpoints for retailers, opening bills, receipt capture, cash handover, UPI/bank verification *simulation*, earlier-collection (`HC`) review, outstanding amounts and a 3-type document **metadata inbox**.
-- Decimal INR arithmetic, idempotency keys on receipts, audit events, distinct pending/cleared payment states, cash denomination comparison and owner approval requirements.
-- One front-end workspace showing main R1 navigation and direct-entry forms, with `Upload Collection / Invoice / Delivery` document tiles explicitly marked as **future OCR**.
-- Unit tests for money rules, clearing rules and sample cash-calculation cases (not executed here; .NET SDK is not installed in this runtime).
-- CI examples and phased development notes.
-
-## Limitations / security warning
-
-**Do not deploy to public Azure or enter real customer data.** Authentication currently uses spoofable `X-Dev-*` headers and **the server intentionally refuses to run outside `Development`**. This is only a local engineering starter, not a secure multi-tenant system. The API does not implement production OIDC, granular beat authorization, offline sync, Blob upload, actual OCR, financial double-entry accounting, supplier AP, GRN, dispatch, credit notes, subscriptions or verified bank integrations. `POST /collections/{id}/verify-demo` simulates bank clearing, and must be replaced with an authenticated bank reconciliation workflow. `EnsureCreated()` is development-only; switch to reviewed migrations before production.
-
-## Local run
-
-Requires **.NET 10 SDK** and **Node.js 22+** (install dependencies from trusted official sources).
+See [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md) for private environment variables, user password setup, PBKDF2 hash generation, and OCR / AI configuration.
 
 ```bash
-cd src/TradeFlow.Api
-ASPNETCORE_ENVIRONMENT=Development dotnet run --urls http://localhost:5090
-
-# in another terminal:
-cd web
-npm install
-npm run dev
-
-# run backend domain tests:
-cd tests/TradeFlow.UnitTests
-dotnet test
+docker compose -f compose.preview.yml up --build -d
+# public site: http://127.0.0.1:5090/
+# portal: http://127.0.0.1:5090/app
 ```
 
-By default the UI points to `http://localhost:5090`. The frontend has a demonstration tenant identifier. This is **not authentication**. API requests carry `X-Dev-Tenant`, `X-Dev-User` and `X-Dev-Role` for local development only.
+Local Compose intentionally binds to 127.0.0.1. Do not expose it directly on the internet. Credentials are mandatory and are never committed. Documentation for production prerequisites: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## Repo to create
+## Outstanding requirements
 
-Repository: `Muthukumar123/Project-Badri`. Source maintained on `feature/r1-collections-foundation` for review, then merge after the CI checks pass.
-
-## Reviewed business rules to preserve
-
-1. Collections must specify a payment mode; cash is **not cleared** before owner-approved handover, and UPI is **not cleared** by a screenshot.
-2. Money owed by a retailer must be computed from verified invoices and cleared payments; old paper bills without a matching invoice remain **unallocated**.
-3. Paper labels `HC`, `G/P`, circles and ticks are reviewed, not automatically interpreted as posted transactions.
-4. Uploaded supplier invoice approval never posts stock; only a physical GRN may do so.
-5. Source-document totals are claimed evidence and must be reconciled with computed lines.
-6. No source paper data is treated as a confirmed live balance without opening-balances migration and owner approval.
-
-## Local single-container preview (development data only)
-
-The integrated React + ASP.NET Core image can run on your own computer without a separate frontend server:
-
-```bash
-docker compose -f compose.preview.yml up --build
-# Open http://127.0.0.1:5090
-```
-
-**Never expose this container publicly**: the API accepts forgeable `X-Dev-*` headers and deliberately fails to start with `ASPNETCORE_ENVIRONMENT=Production`. The Compose preview explicitly binds to localhost only. This is an engineering preview, not deployment of real retailer data. See [deployment readiness](docs/DEPLOYMENT.md).
+This is a functional bounded MVP, not a fully ready multi-vendor SaaS release. Production still requires versioned EF migrations, Azure SQL provisioning and restore testing, private Azure Blob, malware scanning, asynchronous OCR jobs/retries, security audits and abuse protection, Unicode Tamil receipt PDFs, bank reconciliation, stock/GRN, supplier AP, subscriptions, monitoring, and trader UAT. The detailed original requirements remain in [docs/BADRI_TRADEFLOW_REQUIREMENTS_v2.0.md](docs/BADRI_TRADEFLOW_REQUIREMENTS_v2.0.md).
