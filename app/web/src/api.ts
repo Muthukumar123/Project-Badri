@@ -11,6 +11,7 @@ export const api = {
   get: <T,>(u: string) => call<T>("GET", u),
   post: <T,>(u: string, b?: unknown, h?: Record<string, string>) => call<T>("POST", u, b ?? {}, h),
   patch: <T,>(u: string, b?: unknown) => call<T>("PATCH", u, b ?? {}),
+  put: <T,>(u: string, b?: unknown) => call<T>("PUT", u, b ?? {}),
 };
 
 // Money is always whole paise inside the app. On screen it is rupees and paise: ₹1,23,456.50 (Indian digit grouping, always 2 decimals).

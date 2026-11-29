@@ -9,6 +9,7 @@ import { brand } from "./brand";
 import { LogoMark, RouteArt } from "./Logo";
 import { Bill, Collect, Handover, Shop, Shops, go } from "./field";
 import { Approvals, Day, Dues, Staff } from "./office";
+import { PayPage } from "./pay";
 
 function Login({ onDone }: { onDone: (m: Me) => void }) {
   const t = useT(); const [lang] = useLang();
@@ -53,11 +54,11 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const field = me.roles.some((r) => ["Salesman", "Delivery"].includes(r)) && !me.roles.includes("Owner");
   const tabs: Tab[] = [
     { hash: "#/today", icon: Store, label: t("shops"), show: has("visit.read") },
-    { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") },
+    { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") && field },
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
     { hash: "#/approvals", icon: ClipboardCheck, label: t("approvals"), show: has("handover.approve") || has("receipt.verify") },
     { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !simple },
-    { hash: "#/staff", icon: Users, label: t("staff"), show: has("user.manage") },
+    { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
   ].filter((x) => x.show);
   const first = field ? "#/today" : tabs[0]?.hash ?? "#/today";
   const [, a, b] = hash.split("/");
@@ -89,9 +90,11 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
 }
 
 function App() {
+  const payToken = location.pathname.startsWith("/pay/") ? location.pathname.split("/")[2] : null;
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const load = useCallback(() => { api.get<Me>("/api/me").then(setMe).catch(() => setMe(null)); }, []);
-  useEffect(load, [load]);
+  useEffect(() => { if (!payToken) load(); }, [load, payToken]);
+  if (payToken) return <PayPage token={payToken} />;
   if (me === undefined) return null;
   return me ? <Shell me={me} onOut={() => { setMe(null); location.hash = ""; }} /> : <Login onDone={(m) => { setMe(m); location.hash = ""; }} />;
 }

@@ -679,6 +679,25 @@ Extra facts for a UPI/bank receipt. Cleared only after a matching bank credit or
 | _unique_ | tenant_id, receipt_id | |
 | _uniqueif_ | tenant_id, utr | utr IS NOT NULL | |
 
+### `payment_request`
+A pay link sent to a shop for one amount. The shop pays by UPI straight into the trader's account, then tells us the UTR
+
+| Column | Type | Notes |
+|---|---|---|
+| retailer_id | → retailer |  |
+| invoice_id | → sales_invoice | optional |
+| bank_account_id | → bank_account |  |
+| amount_paise | money | >0 |
+| token_hash | text(100) |  |
+| status | Open / Claimed / Cancelled / Expired | default 'Open' |
+| expires_at | ts |  |
+| claimed_utr | text(30) | optional |
+| claimed_at | ts | optional |
+| receipt_id | → receipt | optional |
+| created_by | → app_user |  |
+| note | text(200) | optional |
+| _unique_ | token_hash | |
+
 ### `cheque_detail`
 A cheque: received, deposited, cleared or bounced
 

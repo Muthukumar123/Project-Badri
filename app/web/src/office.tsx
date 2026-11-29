@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound, CalendarDays, BadgeCheck, Clock } from "lucide-react";
+import { CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound, CalendarDays, BadgeCheck, Clock, Smartphone, Upload } from "lucide-react";
 import { api, ApiErr, fmtDate, rupees, type Me } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading } from "./ui";
@@ -43,9 +43,10 @@ export function Day() {
 
 // ---------------------------------------------------------------- approvals: cash handovers and UPI
 export function Approvals() {
-  const t = useT(); const [hs, setHs] = useState<any[] | null>(null); const [upi, setUpi] = useState<any[]>([]); const [open, setOpen] = useState<any>(null);
+  const t = useT(); const [hs, setHs] = useState<any[] | null>(null); const [upi, setUpi] = useState<any[]>([]); const [cn, setCn] = useState<any[]>([]); const [open, setOpen] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null); const [note, setNote] = useState(""); const [sd, setSd] = useState<"Open" | "WrittenOff" | "Waived">("Open");
-  const load = () => { api.get<any[]>("/api/handovers?status=Submitted").then(setHs).catch((e) => setErr(msg(e))); api.get<any[]>("/api/receipts?status=Captured&mode=Upi").then(setUpi).catch(() => setUpi([])); };
+  const load = () => { api.get<any[]>("/api/handovers?status=Submitted").then(setHs).catch((e) => setErr(msg(e))); api.get<any[]>("/api/receipts?status=Captured&mode=Upi").then(setUpi).catch(() => setUpi([])); api.get<any[]>("/api/credit-notes?status=Draft").then(setCn).catch(() => setCn([])); };
+  const decideCn = async (id: string, decision: "Approve" | "Reject") => { try { await api.post(`/api/credit-notes/${id}/decide`, { decision, note: decision === "Reject" ? "Not accepted" : undefined }); load(); } catch (e) { setErr(msg(e)); } };
   useEffect(load, []);
   const show = async (id: string) => { setErr(null); setNote(""); setSd("Open"); setOpen(await api.get(`/api/handovers/${id}`)); };
   const decide = async (decision: "Approve" | "Reject" | "Recount") => {
@@ -84,6 +85,10 @@ export function Approvals() {
       {!upi.length && <div className="card muted">{t("nothingPending")}</div>}
       {upi.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.retailer_name_ta || u.retailer_name}</b><div className="muted">{u.collected_by_name} · {u.business_date}</div></div><span className="num">{rupees(u.amount_paise)}</span>
         <button className="btn go" aria-label={t("verify")} onClick={() => verify(u.id, "Verified")}><CheckCircle2 aria-hidden /></button><button className="btn stop" aria-label={t("fail")} onClick={() => verify(u.id, "Failed")}><XCircle aria-hidden /></button></div>)}
+      <h2>{t("creditRequests")}</h2>
+      {!cn.length && <div className="card muted">{t("nothingPending")}</div>}
+      {cn.map((n) => <div key={n.id} className="card row"><div className="grow"><b>{n.retailer_name_ta || n.retailer_name}</b><div className="muted">{n.requested_by} · {t(("ret_" + n.reason) as any)}</div></div><span className="num">{rupees(n.amount_paise)}</span>
+        <button className="btn go" aria-label={t("approve")} onClick={() => decideCn(n.id, "Approve")}><CheckCircle2 aria-hidden /></button><button className="btn stop" aria-label={t("reject")} onClick={() => decideCn(n.id, "Reject")}><XCircle aria-hidden /></button></div>)}
     </div>
   );
 }
@@ -115,6 +120,7 @@ export function Staff({ me }: { me: Me }) {
   return (
     <div className="page"><Err msg={err} />
       {shown && <div className="okbox"><div>{t("tempPin")}</div><div className="num" style={{ fontSize: 30 }}>{shown}</div></div>}
+      <UpiCard /><ImportCard />
       <div className="card"><h2><UserPlus aria-hidden size={22} /> {t("addStaff")}</h2>
         <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="f">{t("phone")}<input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "") })} /></label>
@@ -126,5 +132,35 @@ export function Staff({ me }: { me: Me }) {
         <button className="btn ghost" aria-label={t("resetPin")} onClick={() => reset(u.id, u.display_name)}><KeyRound aria-hidden /></button>
         {u.id !== me.user.id && <button className="btn ghost" onClick={() => toggle(u)}>{u.status === "Active" ? t("disable") : t("enable")}</button>}</div>)}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- the trader's UPI ID
+function UpiCard() {
+  const t = useT(); const [v, setV] = useState(""); const [saved, setSaved] = useState(false); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api.get<{ upi_id: string | null }>("/api/upi/account").then((r) => setV(r.upi_id ?? "")).catch(() => undefined); }, []);
+  const save = async () => { setErr(null); setSaved(false); try { await api.put("/api/upi/account", { upi_id: v.trim() }); setSaved(true); } catch (e) { setErr(msg(e)); } };
+  return (
+    <div className="card"><h2><Smartphone aria-hidden size={22} /> {t("upiId")}</h2><div className="muted">{t("upiIdHelp")}</div><Err msg={err} />
+      <input value={v} placeholder="name@bank" autoCapitalize="none" onChange={(e) => { setV(e.target.value); setSaved(false); }} aria-label={t("upiId")} />
+      <button className="btn go block" style={{ marginTop: 10 }} disabled={v.trim().length < 5} onClick={save}>{saved ? "✔ " : ""}{t("saveUpi")}</button></div>
+  );
+}
+
+// ---------------------------------------------------------------- day one: shops and what each already owes
+function ImportCard() {
+  const t = useT(); const [text, setText] = useState(""); const [res, setRes] = useState<any>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const run = async (dry: boolean) => { setBusy(true); setErr(null); try { setRes(await api.post("/api/import/retailers", { csv: text, dry_run: dry })); } catch (e) { setErr(msg(e)); } finally { setBusy(false); } };
+  return (
+    <details className="card"><summary><b><Upload aria-hidden size={20} /> {t("importShops")}</b></summary><Err msg={err} />
+      <div className="muted" style={{ margin: "8px 0", overflowWrap: "anywhere" }}>{t("importHelp")}</div>
+      <textarea rows={6} style={{ width: "100%" }} value={text} onChange={(e) => { setText(e.target.value); setRes(null); }} aria-label={t("importShops")} />
+      <div className="grid2" style={{ marginTop: 8 }}><button className="btn orders" disabled={busy || text.length < 5} onClick={() => run(true)}>{t("preview")}</button>
+        <button className="btn go" disabled={busy || !res || !res.dry_run || res.errors > 0 || res.to_add === 0} onClick={() => run(false)}>{t("importSave")}</button></div>
+      {res && <div className={res.saved ? "okbox" : "card"} style={{ marginTop: 8 }}>
+        <div className="row"><span className="grow">{t("willAdd")}</span><b>{res.to_add}</b></div><div className="row"><span className="grow">{t("skipped")}</span><b>{res.skipped}</b></div>
+        <div className="row"><span className="grow">{t("errorsFound")}</span><b>{res.errors}</b></div><div className="row"><span className="grow">{t("openingTotal")}</span><b className="num">{rupees(res.opening_total_paise)}</b></div>
+        {res.results.filter((r: any) => r.status === "error").map((r: any) => <div key={r.line} className="err" style={{ marginTop: 6 }}>{r.line}: {r.name} — {r.message}</div>)}</div>}
+    </details>
   );
 }

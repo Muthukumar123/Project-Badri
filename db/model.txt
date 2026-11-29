@@ -500,6 +500,21 @@ table upi_detail "Extra facts for a UPI/bank receipt. Cleared only after a match
   unique(tenant_id, receipt_id)
   uniqueif(tenant_id, utr | utr IS NOT NULL)
 
+table payment_request "A pay link sent to a shop for one amount. The shop pays by UPI straight into the trader's account, then tells us the UTR"
+  retailer_id ref(retailer)
+  invoice_id ref(sales_invoice) null
+  bank_account_id ref(bank_account)
+  amount_paise money >0
+  token_hash text(100)
+  status enum(Open|Claimed|Cancelled|Expired) default='Open'
+  expires_at ts
+  claimed_utr text(30) null
+  claimed_at ts null
+  receipt_id ref(receipt) null
+  created_by ref(app_user)
+  note text(200) null
+  unique(token_hash)
+
 table cheque_detail "A cheque: received, deposited, cleared or bounced"
   receipt_id ref(receipt)
   cheque_no text(12)

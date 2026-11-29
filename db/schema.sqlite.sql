@@ -1046,6 +1046,40 @@ CREATE INDEX ix_upi_detail_fk_paid_to_account_id ON upi_detail (tenant_id, paid_
 CREATE INDEX ix_upi_detail_fk_bank_txn_id ON upi_detail (tenant_id, bank_txn_id);
 CREATE INDEX ix_upi_detail_fk_verified_by ON upi_detail (tenant_id, verified_by);
 
+-- A pay link sent to a shop for one amount. The shop pays by UPI straight into the trader's account, then tells us the UTR
+CREATE TABLE payment_request (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  retailer_id TEXT NOT NULL,
+  invoice_id TEXT NULL,
+  bank_account_id TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  token_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Open',
+  expires_at TEXT NOT NULL,
+  claimed_utr TEXT NULL,
+  claimed_at TEXT NULL,
+  receipt_id TEXT NULL,
+  created_by TEXT NOT NULL,
+  note TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT ck_payment_request_amount_paise_range CHECK (amount_paise > 0),
+  CONSTRAINT ck_payment_request_status CHECK (status IN ('Open','Claimed','Cancelled','Expired')),
+  CONSTRAINT fk_payment_request_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_payment_request_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_payment_request_retailer_id FOREIGN KEY (tenant_id, retailer_id) REFERENCES retailer (tenant_id, id),
+  CONSTRAINT fk_payment_request_invoice_id FOREIGN KEY (tenant_id, invoice_id) REFERENCES sales_invoice (tenant_id, id),
+  CONSTRAINT fk_payment_request_bank_account_id FOREIGN KEY (tenant_id, bank_account_id) REFERENCES bank_account (tenant_id, id),
+  CONSTRAINT fk_payment_request_receipt_id FOREIGN KEY (tenant_id, receipt_id) REFERENCES receipt (tenant_id, id),
+  CONSTRAINT fk_payment_request_created_by FOREIGN KEY (tenant_id, created_by) REFERENCES app_user (tenant_id, id),
+  CONSTRAINT uq_payment_request_1 UNIQUE (token_hash)
+);
+CREATE INDEX ix_payment_request_fk_retailer_id ON payment_request (tenant_id, retailer_id);
+CREATE INDEX ix_payment_request_fk_invoice_id ON payment_request (tenant_id, invoice_id);
+CREATE INDEX ix_payment_request_fk_bank_account_id ON payment_request (tenant_id, bank_account_id);
+CREATE INDEX ix_payment_request_fk_receipt_id ON payment_request (tenant_id, receipt_id);
+CREATE INDEX ix_payment_request_fk_created_by ON payment_request (tenant_id, created_by);
+
 -- A cheque: received, deposited, cleared or bounced
 CREATE TABLE cheque_detail (
   id TEXT NOT NULL PRIMARY KEY,

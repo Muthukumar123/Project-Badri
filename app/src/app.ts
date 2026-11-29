@@ -14,6 +14,9 @@ import { masterRoutes } from "./routes/masters.js";
 import { moneyRoutes } from "./routes/money.js";
 import { handoverRoutes } from "./routes/handover.js";
 import { dueRoutes } from "./routes/dues.js";
+import { upiRoutes } from "./routes/upi.js";
+import { creditRoutes } from "./routes/credit.js";
+import { importRoutes } from "./routes/import.js";
 
 export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string }
 
@@ -35,7 +38,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
 
   // Session -> request context. Every request re-checks that the user is active and the device not revoked.
   app.addHook("onRequest", async (req: FastifyRequest) => {
-    if (!req.url.startsWith("/api/") || req.url.startsWith("/api/auth/login")) return;
+    if (!req.url.startsWith("/api/") || req.url.startsWith("/api/auth/login") || req.url.startsWith("/api/public/")) return;
     const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined;
     const s = readSession(bearer ?? req.cookies?.tf, o.secret);
     if (!s) return;
@@ -50,7 +53,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
     o.db.prepare("UPDATE device SET last_seen_at=? WHERE id=?").run(new Date().toISOString(), s.d);
   });
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/") && !req.url.startsWith("/api/auth/login") && !req.url.startsWith("/api/health") && !req.ctx) throw new ApiError(401, "unauthenticated", "Please sign in");
+    if (req.url.startsWith("/api/") && !req.url.startsWith("/api/auth/login") && !req.url.startsWith("/api/health") && !req.url.startsWith("/api/public/") && !req.ctx) throw new ApiError(401, "unauthenticated", "Please sign in");
   });
 
   app.get("/api/health", async () => ({ ok: true }));
@@ -59,6 +62,9 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   moneyRoutes(app);
   handoverRoutes(app);
   dueRoutes(app);
+  upiRoutes(app, o.db);
+  creditRoutes(app);
+  importRoutes(app);
 
   if (o.webRoot && existsSync(o.webRoot)) {
     await app.register(fastifyStatic, { root: o.webRoot, wildcard: false });

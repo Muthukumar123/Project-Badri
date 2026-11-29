@@ -20,8 +20,20 @@ export function openDb(file: string): Db {
   db.pragma("foreign_keys = ON");
   if (file !== ":memory:") { db.pragma("journal_mode = WAL"); db.pragma("synchronous = NORMAL"); db.pragma("busy_timeout = 5000"); }
   const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tenant'").get();
-  if (!has) db.exec(readFileSync(schemaPath(), "utf8"));
+  if (!has) db.exec(readFileSync(schemaPath(), "utf8")); else migrate(db);
   return db;
+}
+
+/** Tables added after the first release. A database created earlier gets them on start-up; nothing existing is touched. */
+const ADDED_TABLES = ["payment_request"];
+export function migrate(db: Db) {
+  const sql = readFileSync(schemaPath(), "utf8");
+  for (const t of ADDED_TABLES) {
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t)) continue;
+    const parts = [new RegExp(`CREATE TABLE ${t} \\([\\s\\S]*?\\n\\);`).exec(sql)?.[0], ...(sql.match(new RegExp(`CREATE (?:UNIQUE )?INDEX \\w+ ON ${t} [^;]*;`, "g")) ?? [])];
+    if (!parts[0]) throw new Error(`schema for ${t} not found`);
+    db.exec(parts.join("\n"));
+  }
 }
 
 export const uid = () => randomUUID();

@@ -3,7 +3,7 @@ import { buildApp } from "../src/app.js";
 import { openDb, type Db } from "../src/db.js";
 import { provisionTenant } from "../src/tenant.js";
 
-export interface Client { token: string; get: (u: string) => Promise<any>; post: (u: string, b?: any, h?: Record<string, string>) => Promise<{ status: number; body: any }>; patch: (u: string, b?: any) => Promise<{ status: number; body: any }>; getRaw: (u: string) => Promise<{ status: number; body: any }> }
+export interface Client { token: string; get: (u: string) => Promise<any>; post: (u: string, b?: any, h?: Record<string, string>) => Promise<{ status: number; body: any }>; patch: (u: string, b?: any) => Promise<{ status: number; body: any }>; put: (u: string, b?: any) => Promise<{ status: number; body: any }>; getRaw: (u: string) => Promise<{ status: number; body: any }> }
 
 export async function setup() {
   const db: Db = openDb(":memory:");
@@ -26,6 +26,7 @@ export async function login(app: FastifyInstance, phone: string, pin: string, te
     getRaw: (u) => call("GET", u),
     post: (u, b, h) => call("POST", u, b ?? {}, h),
     patch: (u, b) => call("PATCH", u, b ?? {}),
+    put: (u, b) => call("PUT", u, b ?? {}),
   };
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
+import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
@@ -71,6 +71,7 @@ interface Dues { balance_paise: number; received_not_cleared_paise: number; bill
 export function Shop({ me, id }: { me: Me; id: string }) {
   const t = useT();
   const [shop, setShop] = useState<any>(null); const [dues, setDues] = useState<Dues | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [ret, setRet] = useState<{ amount: string; reason: string } | null>(null); const [sent, setSent] = useState(false);
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
   const can = (p: string) => me.permissions.includes(p) || me.roles.includes("Owner");
   useEffect(() => {
@@ -92,8 +93,15 @@ export function Shop({ me, id }: { me: Me; id: string }) {
         {can("receipt.create") && <button className="btn go big" onClick={() => go(`#/collect/${id}`)}><Banknote size={40} aria-hidden />{t("collect")}</button>}
         {can("invoice.create") && <button className="btn orders big" onClick={() => go(`#/bill/${id}`)}><FileText size={40} aria-hidden />{t("bill")}</button>}
         {shop?.phone && <a className="btn delivery big" href={`tel:${shop.phone}`} style={{ textDecoration: "none" }}><Phone size={40} aria-hidden />{t("call")}</a>}
+        {can("receipt.create") && <button className="btn wait big" onClick={() => setRet(ret ? null : { amount: "", reason: "Return" })}><PackageMinus size={40} aria-hidden />{t("returned")}</button>}
         <button className="btn ghost big" onClick={closeShop}><Store size={40} aria-hidden />{t("closed")}</button>
       </div>
+      {sent && <div className="okbox" role="status">{t("requestSent")}</div>}
+      {ret && <div className="card">
+        <h2>{t("returned")}</h2>
+        <div className="display">{typed(ret.amount)}</div><NumPad value={ret.amount} onChange={(v) => setRet({ ...ret, amount: v })} max={12} decimal />
+        <div className="seg" style={{ margin: "10px 0" }}>{(["Return", "Damage", "PriceDifference", "Other"] as const).map((k) => <button key={k} className={ret.reason === k ? "on" : ""} onClick={() => setRet({ ...ret, reason: k })}>{t(("ret_" + k) as any)}</button>)}</div>
+        <button className="btn go block" disabled={toPaise(ret.amount) < 1} onClick={async () => { try { await api.post("/api/credit-notes", { retailer_id: id, amount_paise: toPaise(ret.amount), reason: ret.reason }); setRet(null); setSent(true); } catch (e) { setErr(msg(e, t)); } }}>{t("send")}</button></div>}
     </div>
   );
 }
@@ -106,9 +114,23 @@ export function Collect({ id }: { id: string }) {
   const [utr, setUtr] = useState(""); const [chq, setChq] = useState({ no: "", bank: "", date: new Date().toISOString().slice(0, 10) });
   const [dues, setDues] = useState<Dues | null>(null); const [shop, setShop] = useState<any>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const op = useRef(newOp()); // one id per screen: a retry or a double tap can never save the money twice
+  const [qr, setQr] = useState<string | null>(null); const [qrNote, setQrNote] = useState<string | null>(null); const [linkBusy, setLinkBusy] = useState(false);
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
   useEffect(() => { api.get<Dues>(`/api/retailers/${id}/dues`).then(setDues).catch((e) => setErr(msg(e, t))); api.get<any[]>("/api/retailers?limit=200").then((l) => setShop(l.find((r) => r.id === id))); }, [id]);
   const amount = toPaise(digits);
+  useEffect(() => {
+    if (step !== "detail" || mode !== "Upi") return;
+    setQr(null); setQrNote(null);
+    api.get<{ svg: string }>(`/api/upi/qr?retailer_id=${id}&amount_paise=${amount}`).then((r) => setQr(r.svg)).catch((e) => setQrNote(e instanceof ApiErr && e.code === "no_upi_id" ? t("noUpiId") : msg(e, t)));
+  }, [step, mode]);
+  const sendLink = async () => {
+    setLinkBusy(true); setErr(null);
+    try {
+      const r = await api.post<{ url: string }>(`/api/retailers/${id}/payment-requests`, { amount_paise: amount });
+      const text = `${rupees(amount)} — ${r.url}`;
+      window.open(shop?.phone ? `https://wa.me/91${shop.phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    } catch (e) { setErr(msg(e, t)); } finally { setLinkBusy(false); }
+  };
   const allocations = useMemo(() => { let left = amount; const out: { invoice_id: string; amount_paise: number; bill_no: string }[] = []; for (const b of dues?.bills ?? []) { if (left <= 0) break; const a = Math.min(left, b.balance_paise); out.push({ invoice_id: b.invoice_id, amount_paise: a, bill_no: b.bill_no }); left -= a; } return { out, advance: left }; }, [dues, amount]);
   const save = async () => {
     if (busy) return; setBusy(true); setErr(null);
@@ -133,6 +155,10 @@ export function Collect({ id }: { id: string }) {
         <NumPad value={digits} onChange={setDigits} max={12} decimal /><button className="btn go block" disabled={amount < 1} onClick={() => setStep("mode")}>{t("next")}</button></>}
       {step === "mode" && <><h2>{t("howPaid")}</h2><div className="grid2">{modes.map(([m, label, Icon, cls]) => <button key={m} className={`btn ${cls} big`} onClick={() => { setMode(m); setStep(m === "Cash" ? "check" : "detail"); }}><Icon size={40} aria-hidden />{label}</button>)}</div></>}
       {step === "detail" && <>
+        {mode === "Upi" && <>
+          {qrNote && <div className="err" role="alert">{qrNote}</div>}
+          {qr && <div className="card" style={{ textAlign: "center" }}><div className="num" style={{ fontSize: 30 }}>{rupees(amount)}</div><div className="muted">{t("scanToPay")}</div><div style={{ width: 230, margin: "8px auto", background: "#fff" }} dangerouslySetInnerHTML={{ __html: qr }} /></div>}
+          {qr && <button className="btn orders block" disabled={linkBusy} onClick={sendLink}><Smartphone aria-hidden /> {t("sendLink")}</button>}</>}
         {(mode === "Upi" || mode === "Bank") && <label className="f">{t("utr")}<input inputMode="numeric" value={utr} onChange={(e) => setUtr(e.target.value.replace(/\W/g, ""))} /></label>}
         {mode === "Cheque" && <><label className="f">{t("chequeNo")}<input inputMode="numeric" maxLength={6} value={chq.no} onChange={(e) => setChq({ ...chq, no: e.target.value.replace(/\D/g, "") })} /></label>
           <label className="f">{t("chequeBank")}<input value={chq.bank} onChange={(e) => setChq({ ...chq, bank: e.target.value })} /></label>
@@ -187,10 +213,12 @@ export function Handover() {
   const [done, setDone] = useState(false); const [busy, setBusy] = useState(false); const [mine, setMine] = useState<any[]>([]);
   const load = () => { api.get<any[]>("/api/handovers/to-hand-over").then(setTodo).catch((e) => setErr(msg(e, t))); api.get<any[]>("/api/handovers").then(setMine).catch(() => undefined); };
   useEffect(load, []);
-  const day = todo?.[0]; const counted = DENOMS.reduce((s, d) => s + d * (counts[d] ?? 0), 0) * 100 + coinsPaise; const diff = day ? counted - day.expected_paise : 0;
+  const [exps, setExps] = useState<{ amount: string; note: string }[]>([]); const [ex, setEx] = useState({ amount: "", note: "exp_fuel" });
+  const expTotal = exps.reduce((s, e) => s + toPaise(e.amount), 0);
+  const day = todo?.[0]; const counted = DENOMS.reduce((s, d) => s + d * (counts[d] ?? 0), 0) * 100 + coinsPaise; const diff = day ? counted + expTotal - day.expected_paise : 0;
   const submit = async () => {
     if (!day || busy) return; setBusy(true); setErr(null);
-    try { await api.post("/api/handovers", { business_date: day.business_date, counts: DENOMS.filter((d) => counts[d]).map((d) => ({ denomination: d, note_count: counts[d] })), coins_paise: coinsPaise, reason: reason || undefined }); setDone(true); load(); }
+    try { await api.post("/api/handovers", { business_date: day.business_date, counts: DENOMS.filter((d) => counts[d]).map((d) => ({ denomination: d, note_count: counts[d] })), coins_paise: coinsPaise, adjustments: exps.map((e) => ({ kind: "Expense", amount_paise: toPaise(e.amount), note: t(e.note as any) })), reason: reason || undefined }); setDone(true); load(); }
     catch (e) { setErr(msg(e, t)); } finally { setBusy(false); }
   };
   if (!todo) return <div className="page"><Err msg={err} /><Loading /></div>;
@@ -205,6 +233,11 @@ export function Handover() {
         <h2>{t("countNotes")}</h2>
         {DENOMS.map((d) => <div key={d} className="card row"><div className="grow num" style={{ fontSize: 24 }}>₹{d}</div><Stepper value={counts[d] ?? 0} onChange={(n) => setCounts({ ...counts, [d]: n })} /></div>)}
         <label className="f">{t("coins")} (₹)<input inputMode="decimal" value={coinsText} placeholder="0.00" onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ""); if (/^\d*\.?\d{0,2}$/.test(v)) setCoinsText(v); }} /></label>
+        <h2>{t("expenses")}</h2>
+        {exps.map((e, i) => <div key={i} className="card row"><span className="grow">{t(e.note as any)}</span><span className="num">{rupees(toPaise(e.amount))}</span><button className="btn ghost" aria-label="remove" onClick={() => setExps(exps.filter((_, j) => j !== i))}><XCircle aria-hidden /></button></div>)}
+        <div className="card"><div className="seg">{(["exp_fuel", "exp_load", "exp_food", "exp_other"] as const).map((k) => <button key={k} className={ex.note === k ? "on" : ""} onClick={() => setEx({ ...ex, note: k })}>{t(k)}</button>)}</div>
+          <label className="f" style={{ marginTop: 8 }}>₹<input inputMode="decimal" value={ex.amount} placeholder="0.00" onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ""); if (/^\d*\.?\d{0,2}$/.test(v)) setEx({ ...ex, amount: v }); }} /></label>
+          <button className="btn orders block" style={{ marginTop: 8 }} disabled={toPaise(ex.amount) < 1} onClick={() => { setExps([...exps, ex]); setEx({ ...ex, amount: "" }); }}><Plus aria-hidden /> {t("addExpense")}</button></div>
         <div className="card"><div className="row"><span className="grow">{t("counted")}</span><span className="num">{rupees(counted)}</span></div>
           <div className="row"><span className="grow">{t("difference")}</span><span className={`pill ${diff === 0 ? "go" : "stop"}`}>{diff === 0 ? t("match") : `${diff < 0 ? t("short") : t("extra")} ${rupees(Math.abs(diff))}`}</span></div></div>
         {diff !== 0 && <><h2>{t("whyDifferent")}</h2><div className="seg">{reasons.map(([k, label]) => <button key={k} className={reason === label ? "on" : ""} onClick={() => setReason(label)}>{label}</button>)}</div></>}
