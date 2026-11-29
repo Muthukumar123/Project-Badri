@@ -6,6 +6,10 @@ on:
       - 'Dockerfile.pilot'
       - 'compose.pilot.yml'
       - '.github/workflows/pilot-xml-*.yml'
+      - 'tools/test_pilot_flows.py'
+      - 'tools/test_account_controls.py'
+      - 'tools/test_document_dedupe.py'
+      - 'tools/check_pilot_ui.mjs'
   push:
     branches:
       - 'feature/azure-identity-and-deployment-foundation'
@@ -15,6 +19,10 @@ on:
       - 'Dockerfile.pilot'
       - 'compose.pilot.yml'
       - '.github/workflows/pilot-xml-ci.yml'
+      - 'tools/test_pilot_flows.py'
+      - 'tools/test_account_controls.py'
+      - 'tools/test_document_dedupe.py'
+      - 'tools/check_pilot_ui.mjs'
   workflow_dispatch:
 permissions:
   contents: read
