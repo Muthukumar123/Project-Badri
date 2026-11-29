@@ -50,47 +50,58 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
   const existing = db.prepare("SELECT id FROM tenant WHERE lower(replace(name,' ',''))=?").get(key) as { id: string } | undefined;
   let tenantId: string;
   if (existing) {
-    // The company was already created by the start-up bootstrap (phone number as user ID, a PIN nobody here knows). Finish it: the same owner user becomes "owner" with the given password.
-    if (db.prepare("SELECT 1 FROM app_user WHERE tenant_id=? AND login_id='owner'").get(existing.id)) return;   // already onboarded
-    if ((db.prepare("SELECT COUNT(*) n FROM product WHERE tenant_id=?").get(existing.id) as any).n) { console.error("Badri onboarding skipped: the company already has products"); return; }
     tenantId = existing.id;
-    const o = db.prepare("SELECT u.id FROM app_user u JOIN user_role r ON r.user_id=u.id AND r.role='Owner' WHERE u.tenant_id=? ORDER BY u.rowid LIMIT 1").get(tenantId) as { id: string } | undefined;
-    if (!o) { console.error("Badri onboarding skipped: company has no owner"); return; }
-    db.prepare("UPDATE app_user SET login_id='owner', login_phone=?, pin_hash=?, failed_pin_count=0, display_name='Owner' WHERE id=?").run("9943979998", hashPassword(ownerPw), o.id);
-    db.prepare("UPDATE tenant SET gstin=COALESCE(gstin,'33BRRPP4981Q1ZN'), owner_phone='9943979998' WHERE id=?").run(tenantId);
+    if (!db.prepare("SELECT 1 FROM app_user WHERE tenant_id=? AND login_id='owner'").get(tenantId)) {
+      // The company was created earlier by the start-up bootstrap (phone number as user ID, a PIN nobody here knows). Finish it: the same owner user becomes "owner" with the given password.
+      const o = db.prepare("SELECT u.id FROM app_user u JOIN user_role r ON r.user_id=u.id AND r.role='Owner' WHERE u.tenant_id=? ORDER BY u.rowid LIMIT 1").get(tenantId) as { id: string } | undefined;
+      if (!o) { console.error("Badri onboarding skipped: company has no owner"); return; }
+      db.prepare("UPDATE app_user SET login_id='owner', login_phone=?, pin_hash=?, failed_pin_count=0, display_name='Owner' WHERE id=?").run("9943979998", hashPassword(ownerPw), o.id);
+      db.prepare("UPDATE tenant SET gstin=COALESCE(gstin,'33BRRPP4981Q1ZN'), owner_phone='9943979998' WHERE id=?").run(tenantId);
+    }
   } else {
     tenantId = provisionTenant(db, { name: BADRI, ownerPhone: "9943979998", ownerName: "Owner", ownerLoginId: "owner", password: ownerPw, district: "Dharmapuri", gstin: "33BRRPP4981Q1ZN" }).tenantId;
   }
+  // Everything below checks before it creates, so a start-up that stopped half way is finished by the next one and nothing is ever duplicated.
   const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { company: BADRI, user_id: "owner", password: ownerPw } });
-  if (r.statusCode !== 200) throw new Error("Badri owner sign-in failed");
+  if (r.statusCode !== 200) return;   // the owner has changed the password: onboarding was done earlier and is not repeated
   const token = r.json().token as string;
   const call = async (method: "POST", url: string, payload: any) => {
     const res = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
     if (res.statusCode >= 400) throw new Error(`${url} -> ${res.statusCode} ${res.body}`);
     return res.json();
   };
+  const one = (sql: string, ...a: any[]) => db.prepare(sql).get(tenantId, ...a) as any;
   const ids = new Map<string, string>();
   let n = 1;
   for (const u of ROLE_USERS) {
     if (u.id === "owner") continue;
-    const p = pw.get(u.id); if (!p) continue; n++;
-    const phone = `90000000${String(n).padStart(2, "0")}`;   // placeholder until the real person's number is entered
+    const have = one("SELECT id FROM app_user WHERE tenant_id=? AND login_id=?", u.id);
+    if (have) { ids.set(u.id, have.id); continue; }
+    const p = pw.get(u.id); if (!p) continue;
+    let phone: string; do { n++; phone = `90000${String(n).padStart(5, "0")}`; } while (one("SELECT 1 FROM app_user WHERE tenant_id=? AND login_phone=?", phone));   // placeholder until the real person's number is entered
     const c = await call("POST", "/api/users", { phone, user_id: u.id, display_name: u.name, roles: [u.role] });
     ids.set(u.id, c.id);
     db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0 WHERE id=?").run(hashPassword(p), c.id);
   }
-  for (const s of SUPPLIERS) await call("POST", "/api/suppliers", s);
-  for (const [sku, name, brand, hsn, mrp, gst] of PRODUCTS) await call("POST", "/api/products", { sku_code: sku, name, brand, hsn, mrp_paise: Math.round(mrp * 100), gst_rate_bp: gst });
+  for (const s of SUPPLIERS) if (!one("SELECT 1 FROM supplier WHERE tenant_id=? AND name=?", s.name)) await call("POST", "/api/suppliers", s);
+  for (const [sku, name, brand, hsn, mrp, gst] of PRODUCTS) if (!one("SELECT 1 FROM product WHERE tenant_id=? AND sku_code=?", sku)) await call("POST", "/api/products", { sku_code: sku, name, brand, hsn, mrp_paise: Math.round(mrp * 100), gst_rate_bp: gst });
   const beats: [string, string, number | undefined, string[], string][] = [["BOM", "Bommidi", undefined, BOMMIDI, "B"], ["GKR", "GK Road", undefined, GK_ROAD, "G"], ["BMP", "B.Mallapuram", 1, [], "M"]];
   const beatId: Record<string, string> = {};
   for (const [code, name, weekday, shops, pre] of beats) {
-    const b = await call("POST", "/api/beats", { code, name, weekday }); beatId[code] = b.id;
-    for (const [i, nm] of shops.entries()) await call("POST", "/api/retailers", { code: `${pre}${String(i + 1).padStart(3, "0")}`, name: nm, beat_id: b.id, beat_seq: i + 1, credit_days: 14 });
+    const have = one("SELECT id FROM beat WHERE tenant_id=? AND code=?", code);
+    beatId[code] = have ? have.id : (await call("POST", "/api/beats", { code, name, weekday })).id;
+    for (const [i, nm] of shops.entries()) {
+      const rc = `${pre}${String(i + 1).padStart(3, "0")}`;
+      if (!one("SELECT 1 FROM retailer WHERE tenant_id=? AND code=?", rc)) await call("POST", "/api/retailers", { code: rc, name: nm, beat_id: beatId[code], beat_seq: i + 1, credit_days: 14 });
+    }
   }
-  const duty = async (who: string, d: string, beat: string) => { if (ids.get(who)) await call("POST", `/api/beats/${beatId[beat]}/staff`, { user_id: ids.get(who), duty: d, valid_from: "2026-01-01" }); };
+  const duty = async (who: string, d: string, beat: string) => {
+    const uidv = ids.get(who); if (!uidv || one("SELECT 1 FROM beat_staff WHERE tenant_id=? AND beat_id=? AND user_id=?", beatId[beat], uidv)) return;
+    await call("POST", `/api/beats/${beatId[beat]}/staff`, { user_id: uidv, duty: d, valid_from: "2026-01-01" });
+  };
   await duty("vijay", "Salesman", "BOM"); await duty("santhosh", "Salesman", "GKR");
   for (const b of ["BOM", "GKR", "BMP"]) await duty("delivery", "Delivery", b);
   // The earlier empty test company must not stay open next to the real one.
   db.prepare("UPDATE tenant SET status='Suspended' WHERE id<>? AND lower(replace(name,' ',''))='demotraders'").run(tenantId);
-  console.log("Badri Traders onboarded: masters and role logins created");
+  console.log("Badri Traders onboarding complete");
 }
