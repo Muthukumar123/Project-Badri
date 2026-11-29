@@ -1,5 +1,7 @@
 import { buildApp } from "./app.js";
 import { openDb } from "./db.js";
+import { provisionTenant } from "./tenant.js";
+import { weakPin } from "./security.js";
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,6 +13,14 @@ if (!secret || secret.length < 32) { console.error("SESSION_SECRET (32+ characte
 const dataDir = process.env.DATA_DIR ?? "./data";
 if (dataDir !== ":memory:") mkdirSync(dataDir, { recursive: true });
 const db = openDb(dataDir === ":memory:" ? ":memory:" : join(dataDir, "tradeflow.db"));
+// One-time bootstrap: creates the first business when the database is empty and BOOTSTRAP_* settings are present.
+// Remove the BOOTSTRAP_* settings once the owner has signed in and changed the PIN.
+const { BOOTSTRAP_BUSINESS: bb, BOOTSTRAP_PHONE: bp, BOOTSTRAP_OWNER: bo, BOOTSTRAP_PIN: bpin, BOOTSTRAP_DISTRICT: bd } = process.env;
+if (bb && bp && bo && bpin && !db.prepare("SELECT 1 FROM tenant").get()) {
+  const w = /^\d{10}$/.test(bp) ? weakPin(bpin, bp) : "bad phone";
+  if (w) console.error("Bootstrap skipped:", w);
+  else { provisionTenant(db, { name: bb, ownerPhone: bp, ownerName: bo, pin: bpin, district: bd }); console.log("Bootstrap: first business created"); }
+}
 const here = dirname(fileURLToPath(import.meta.url));
 const app = await buildApp({ db, secret, production, webRoot: process.env.WEB_ROOT ?? join(here, "../public") });
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: "0.0.0.0" });
