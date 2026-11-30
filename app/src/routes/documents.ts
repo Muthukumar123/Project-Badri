@@ -3,10 +3,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { audit, bad, conflict, ctxOf, need, nextNumber, notFound } from "../core.js";
-import { fiscalYear, nowIso, todayIST, uid } from "../db.js";
-import { ocrOn, runAnalyzer, toDraft } from "../ocr.js";
+import { audit, bad, can, conflict, ctxOf, forbidden, need, nextNumber, notFound, type Ctx } from "../core.js";
+import { addDays, fiscalYear, nowIso, todayIST, uid } from "../db.js";
+import { ensureVisit } from "../ledger.js";
+import { ocrOn, runAnalyzer, toDraft, toSheetDraft } from "../ocr.js";
 import type { AppOpts } from "../app.js";
+
+/** At least one of these permissions is needed. */
+const needAny = (c: Ctx, perms: string[]) => { if (!perms.some((p) => can(c, p))) throw forbidden(); };
 
 const MAX_BYTES = 4 * 1024 * 1024;   // the free reading tier takes files up to 4 MB
 const TYPES: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
@@ -22,9 +26,11 @@ export function documentRoutes(app: FastifyInstance, o: AppOpts) {
   app.get("/api/documents/status", async (req) => { const c = ctxOf(req); need(c, "purchase.read"); return { storage: !!root, ocr: ocrOn() }; });
 
   app.post("/api/documents", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
-    const c = ctxOf(req); need(c, "stock.receive");
+    const c = ctxOf(req);
     if (!root) throw bad("no_storage", "Files cannot be kept on this server");
-    const b = z.object({ kind: z.enum(["SupplierInvoice", "PurchaseOrder"]), filename: z.string().max(150), mime: z.string(), data: z.string().min(10) }).parse(req.body);
+    const b = z.object({ kind: z.enum(["SupplierInvoice", "PurchaseOrder", "CollectionSheet", "DeliverySheet"]), filename: z.string().max(150), mime: z.string(), data: z.string().min(10) }).parse(req.body);
+    // the office uploads the supplier's papers; the salesman and the owner upload the day's own sheets
+    if (b.kind === "CollectionSheet" || b.kind === "DeliverySheet") needAny(c, ["receipt.create", "day.close"]); else need(c, "stock.receive");
     const ext = TYPES[b.mime]; if (!ext) throw bad("bad_type", "Send a PDF, JPG or PNG file");
     const buf = Buffer.from(b.data, "base64"); if (!buf.length) throw bad("empty", "The file is empty");
     if (buf.length > MAX_BYTES) throw bad("too_big", "The file is bigger than 4 MB. Take a smaller photo or a lower quality scan");
@@ -39,7 +45,10 @@ export function documentRoutes(app: FastifyInstance, o: AppOpts) {
     if (ocrOn()) {
       c.db.prepare("UPDATE document SET status='Extracting' WHERE id=?").run(id);
       try {
-        const draft = toDraft(c.db, c.tenantId, await runAnalyzer(buf, b.mime));
+        const sheetKind = b.kind === "CollectionSheet" || b.kind === "DeliverySheet" ? b.kind : null;
+        const draft = sheetKind
+          ? toSheetDraft(c.db, c.tenantId, await runAnalyzer(buf, b.mime, "prebuilt-layout"), sheetKind)
+          : toDraft(c.db, c.tenantId, await runAnalyzer(buf, b.mime));
         c.db.prepare("INSERT INTO document_extraction (id, tenant_id, document_id, engine, extracted_json, confidence) VALUES (?,?,?,?,?,NULL)").run(uid(), c.tenantId, id, draft.engine, JSON.stringify(draft));
         c.db.prepare("UPDATE document SET status='NeedsReview' WHERE id=?").run(id); read = "done";
       } catch (e) { error = (e as Error).message.slice(0, 250); c.db.prepare("UPDATE document SET status='NeedsReview' WHERE id=?").run(id); read = "failed"; }
@@ -49,18 +58,21 @@ export function documentRoutes(app: FastifyInstance, o: AppOpts) {
 
   const meta = (r: any) => { const [, kind, name] = String(r.blob_key).split("|"); return { id: r.id, kind: kind ?? "SupplierInvoice", filename: name ?? "", status: r.status, mime: r.mime_type, uploaded_at: r.created_at, uploaded_by: r.uploaded_by_name }; };
   app.get("/api/documents", async (req) => {
-    const c = ctxOf(req); need(c, "purchase.read");
+    const c = ctxOf(req); needAny(c, ["purchase.read", "receipt.create"]);
+    if (!can(c, "purchase.read")) return (c.db.prepare("SELECT d.*, u.display_name uploaded_by_name FROM document d JOIN app_user u ON u.id=d.uploaded_by WHERE d.tenant_id=? AND d.uploaded_by=? ORDER BY d.created_at DESC LIMIT 30").all(c.tenantId, c.userId) as any[]).map(meta);
     return (c.db.prepare("SELECT d.*, u.display_name uploaded_by_name FROM document d JOIN app_user u ON u.id=d.uploaded_by WHERE d.tenant_id=? AND d.doc_type IN ('SupplierInvoice','Other') ORDER BY d.created_at DESC LIMIT 60").all(c.tenantId) as any[]).map(meta);
   });
   app.get("/api/documents/:id", async (req) => {
-    const c = ctxOf(req); need(c, "purchase.read"); const { id } = req.params as { id: string };
+    const c = ctxOf(req); needAny(c, ["purchase.read", "receipt.create"]); const { id } = req.params as { id: string };
     const r = c.db.prepare("SELECT d.*, u.display_name uploaded_by_name FROM document d JOIN app_user u ON u.id=d.uploaded_by WHERE d.id=? AND d.tenant_id=?").get(id, c.tenantId) as any; if (!r) throw notFound("File not found");
+    if (!can(c, "purchase.read") && r.uploaded_by !== c.userId) throw forbidden("That file belongs to someone else");
     const ex = c.db.prepare("SELECT extracted_json FROM document_extraction WHERE document_id=? AND tenant_id=? ORDER BY created_at DESC LIMIT 1").get(id, c.tenantId) as any;
     return { ...meta(r), draft: ex ? JSON.parse(ex.extracted_json) : null };
   });
   app.get("/api/documents/:id/file", async (req, reply) => {
-    const c = ctxOf(req); need(c, "purchase.read"); const { id } = req.params as { id: string };
-    const r = c.db.prepare("SELECT blob_key, mime_type FROM document WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any; if (!r || !root) throw notFound("File not found");
+    const c = ctxOf(req); needAny(c, ["purchase.read", "receipt.create"]); const { id } = req.params as { id: string };
+    const r = c.db.prepare("SELECT blob_key, mime_type, uploaded_by FROM document WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any; if (!r || !root) throw notFound("File not found");
+    if (!can(c, "purchase.read") && r.uploaded_by !== c.userId) throw forbidden("That file belongs to someone else");
     const path = join(root, String(r.blob_key).split("|")[0]!); if (!existsSync(path)) throw notFound("File not found");
     reply.type(r.mime_type).header("Content-Disposition", "inline"); return readFileSync(path);
   });
@@ -72,6 +84,51 @@ export function documentRoutes(app: FastifyInstance, o: AppOpts) {
     const draft = toDraft(c.db, c.tenantId, await runAnalyzer(readFileSync(join(root, String(r.blob_key).split("|")[0]!)), r.mime_type));
     c.db.prepare("INSERT INTO document_extraction (id, tenant_id, document_id, engine, extracted_json, confidence) VALUES (?,?,?,?,?,NULL)").run(uid(), c.tenantId, id, draft.engine, JSON.stringify(draft));
     return { draft };
+  });
+
+  /**
+   * The owner (or accounts) turns a salesman's paper day sheet into real collections: one receipt per row, dated as the
+   * sheet is, credited to the salesman who collected. Rows are only what a person confirmed on screen, never what the
+   * reading guessed. The same sheet can never be applied twice: each row carries the file's own id.
+   */
+  app.post("/api/day-sheets/apply", async (req, reply) => {
+    const c = ctxOf(req); needAny(c, ["day.close", "receipt.create"]);
+    const b = z.object({ document_id: z.string(), salesman_id: z.string(), business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), mode: z.enum(["Cash", "Upi", "Cheque"]).default("Cash"),
+      rows: z.array(z.object({ retailer_id: z.string(), amount_paise: z.number().int().min(1), bill_no: z.string().max(30).optional(), row: z.number().int().min(0).max(999).optional() })).min(1).max(100) }).parse(req.body);
+    if (b.business_date > todayIST()) throw bad("future_date", "A day sheet cannot be for a day that has not happened");
+    if (!can(c, "day.close")) {   // field staff may enter only their own sheet, and only for today or yesterday
+      if (b.salesman_id !== c.userId) throw forbidden("You can only enter your own day sheet. Ask the owner for anyone else's");
+      if (b.business_date < addDays(todayIST(), -1)) throw bad("old_date", "Only the owner or accounts can enter a sheet older than yesterday");
+    }
+    const doc = c.db.prepare("SELECT id, status FROM document WHERE id=? AND tenant_id=?").get(b.document_id, c.tenantId) as any; if (!doc) throw notFound("File not found");
+    if (doc.status === "Verified") throw conflict("already_applied", "This sheet has already been entered");
+    const sm = c.db.prepare("SELECT u.id FROM app_user u JOIN user_role r ON r.tenant_id=u.tenant_id AND r.user_id=u.id WHERE u.id=? AND u.tenant_id=? AND u.status='Active' AND r.role IN ('Salesman','Delivery')").get(b.salesman_id, c.tenantId) as any;
+    if (!sm) throw bad("not_field_staff", "Choose the salesman or driver who collected the money");
+    let made = 0, total = 0;
+    c.db.transaction(() => {
+      for (const [i, r] of b.rows.entries()) {
+        const shop = c.db.prepare("SELECT id, beat_id FROM retailer WHERE id=? AND tenant_id=?").get(r.retailer_id, c.tenantId) as any;
+        if (!shop) throw notFound("Shop not found");
+        // the row's own place on the sheet is part of the key, so the same shop paying twice in one day is two collections, not one
+        const opId = `sheet:${b.document_id}:${i}:${r.retailer_id}:${r.bill_no ?? r.amount_paise}`;
+        if (c.db.prepare("SELECT 1 FROM receipt WHERE tenant_id=? AND client_op_id=?").get(c.tenantId, opId)) continue;
+        const visit = ensureVisit({ ...c, userId: sm.id }, shop.id, b.business_date, shop.beat_id);
+        const no = nextNumber(c, "RECEIPT", fiscalYear(b.business_date), "RCT");
+        c.db.prepare(`INSERT INTO receipt (id, tenant_id, receipt_no, retailer_id, collected_by, beat_id, visit_id, business_date, captured_at, amount_paise, mode, source, client_op_id, note)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?, 'Field', ?, ?)`).run(uid(), c.tenantId, no, shop.id, sm.id, shop.beat_id, visit, b.business_date, nowIso(), r.amount_paise, b.mode, opId, `From the day sheet${r.bill_no ? ` · bill ${r.bill_no}` : ""}`);
+        made++; total += r.amount_paise;
+      }
+      c.db.prepare("UPDATE document SET status='Verified', verified_by=?, verified_at=? WHERE id=?").run(c.userId, nowIso(), b.document_id);
+      audit(c, "daysheet.applied", "document", b.document_id, null, { salesman_id: b.salesman_id, date: b.business_date, rows: made, total_paise: total });
+    })();
+    reply.status(201); return { collections: made, total_paise: total };
+  });
+
+  /** The salesmen and drivers whose day sheets can be entered. Enough to fill a list, nothing more. */
+  app.get("/api/field-staff", async (req) => {
+    const c = ctxOf(req); need(c, "day.close");
+    return c.db.prepare(`SELECT DISTINCT u.id, u.display_name, u.display_name_ta FROM app_user u JOIN user_role r ON r.tenant_id=u.tenant_id AND r.user_id=u.id
+                         WHERE u.tenant_id=? AND u.status='Active' AND r.role IN ('Salesman','Delivery') ORDER BY u.display_name`).all(c.tenantId);
   });
 
   // ---- purchase orders ------------------------------------------------------------------------------

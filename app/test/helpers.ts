@@ -1,5 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openDb, type Db } from "../src/db.js";
 import { provisionTenant } from "../src/tenant.js";
 
@@ -7,8 +10,9 @@ export interface Client { token: string; get: (u: string) => Promise<any>; post:
 
 export async function setup() {
   const db: Db = openDb(":memory:");
-  const app = await buildApp({ db, secret: "x".repeat(40) });
-  return { db, app };
+  const dataDir = mkdtempSync(join(tmpdir(), "tf-test-"));   // uploaded files and backups need somewhere to live
+  const app = await buildApp({ db, secret: "x".repeat(40), dataDir });
+  return { db, app, dataDir };
 }
 
 export async function login(app: FastifyInstance, userId: string, password: string, company = "Pilot Traders", keepTemporary = false): Promise<Client> {

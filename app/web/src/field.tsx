@@ -4,6 +4,7 @@ import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt,
 import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
 import { useLang, useT } from "./i18n";
 import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
+import { DaySheet } from "./daysheet";
 
 export const go = (h: string) => { location.hash = h; };
 const shopName = (v: { name: string; name_ta: string | null }, ta: boolean) => (ta && v.name_ta) || v.name;
@@ -245,7 +246,7 @@ export function Bill({ id }: { id: string }) {
 
 // ---------------------------------------------------------------- hand over the cash
 const DENOMS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
-export function Handover() {
+export function Handover({ meId }: { meId: string }) {
   const t = useT();
   const [todo, setTodo] = useState<{ business_date: string; receipt_count: number; expected_paise: number }[] | null>(null);
   const [counts, setCounts] = useState<Record<number, number>>({}); const [coinsText, setCoinsText] = useState(""); const coinsPaise = toPaise(coinsText); const [reason, setReason] = useState(""); const [err, setErr] = useState<string | null>(null);
@@ -265,6 +266,7 @@ export function Handover() {
   const reasons = [["r_change", t("r_change")], ["r_expense", t("r_expense")], ["r_unknown", t("r_unknown")]] as const;
   return (
     <div className="page">
+      <DaySheet mine meId={meId} />
       <Err msg={err} />
       {mine.filter((h) => ["RecountRequested", "Rejected"].includes(h.status)).map((h) => <div key={h.handover_id} className="err">{h.handover_no}: {h.status}</div>)}
       {!day ? <div className="card muted">{t("noCash")}</div> : <>

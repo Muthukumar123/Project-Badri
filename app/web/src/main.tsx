@@ -102,7 +102,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   if (a === "shop" && b) body = <Shop me={me} id={b} />;
   else if (a === "collect" && b) body = <Collect id={b} />;
   else if (a === "bill" && b) body = <Bill id={b} />;
-  else if (a === "handover") body = <Handover />;
+  else if (a === "handover") body = <Handover meId={me.user.id} />;
   else if (a === "password") body = <ChangePassword />;
   else if (a === "purchase") body = <Purchase />;
   else if (a === "stock") body = <Stock me={me} />;

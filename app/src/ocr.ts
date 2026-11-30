@@ -5,20 +5,20 @@ import type { Db } from "./db.js";
  * Switched on by DOCINT_ENDPOINT and DOCINT_KEY. The free tier (F0) reads 500 pages a month at no charge.
  * What it reads is only ever a DRAFT: a person checks it on the review screen before any stock or money is recorded.
  */
-export type Analyzer = (file: Buffer, mime: string) => Promise<any>;
+export type Analyzer = (file: Buffer, mime: string, model?: string) => Promise<any>;
 let analyzer: Analyzer | undefined = fromEnv();
 export const setAnalyzer = (a: Analyzer | undefined) => { analyzer = a; };
 export const ocrOn = () => !!analyzer;
-export const runAnalyzer = (file: Buffer, mime: string) => { if (!analyzer) throw new Error("OCR is not switched on"); return analyzer(file, mime); };
+export const runAnalyzer = (file: Buffer, mime: string, model = "prebuilt-invoice") => { if (!analyzer) throw new Error("OCR is not switched on"); return analyzer(file, mime, model); };
 
 function fromEnv(env: NodeJS.ProcessEnv = process.env): Analyzer | undefined {
   const endpoint = env.DOCINT_ENDPOINT?.replace(/\/+$/, ""), key = env.DOCINT_KEY;
   if (!endpoint || !key) return undefined;
-  return async (file, mime) => {
+  return async (file, _mime, model = "prebuilt-invoice") => {
     const body = JSON.stringify({ base64Source: file.toString("base64") });
     const headers = { "Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json" };
-    let start = await fetch(`${endpoint}/documentintelligence/documentModels/prebuilt-invoice:analyze?api-version=2024-11-30`, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
-    if (start.status === 404) start = await fetch(`${endpoint}/formrecognizer/documentModels/prebuilt-invoice:analyze?api-version=2023-07-31`, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
+    let start = await fetch(`${endpoint}/documentintelligence/documentModels/${model}:analyze?api-version=2024-11-30`, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
+    if (start.status === 404) start = await fetch(`${endpoint}/formrecognizer/documentModels/${model}:analyze?api-version=2023-07-31`, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
     if (start.status !== 202) throw new Error(`The reading service answered ${start.status}: ${(await start.text()).slice(0, 200)}`);
     const where = start.headers.get("operation-location"); if (!where) throw new Error("The reading service gave no result address");
     for (let i = 0; i < 30; i++) {
@@ -83,4 +83,33 @@ export function toDraft(db: Db, tenantId: string, result: any): Draft {
     d.lines.push(line);
   }
   return d;
+}
+
+export interface SheetRow { text: string; bill_no?: string; amount_paise?: number; retailer_id?: string; retailer_name?: string; match: "name" | "none" }
+export interface SheetDraft { engine: "azure-document-intelligence"; kind: "CollectionSheet" | "DeliverySheet"; rows: SheetRow[]; total_paise: number; names_on_sheet: string[] }
+
+const amount = (t: string): number | undefined => { const m = /(\d[\d,]{1,8})(?:\.(\d{1,2}))?$/.exec(t.replace(/\s/g, "")); if (!m) return undefined; const n = Number(m[1]!.replace(/,/g, "")); return Number.isFinite(n) && n > 0 && n < 10_000_000 ? n * 100 + Number((m[2] ?? "").padEnd(2, "0") || 0) : undefined; };
+
+/**
+ * A salesman's own day sheet — the paper list of shop, bill number and amount — read into rows we can check.
+ * Handwriting is never trusted: every row is matched to a shop only as a suggestion, and a person confirms each one before anything is recorded.
+ */
+export function toSheetDraft(db: Db, tenantId: string, result: any, kind: SheetDraft["kind"]): SheetDraft {
+  const shops = (db.prepare("SELECT id, name FROM retailer WHERE tenant_id=? AND status<>'Closed'").all(tenantId) as any[]);
+  const rows: SheetRow[] = [];
+  const cells = (t: any, r: number) => (t.cells as any[]).filter((c) => c.rowIndex === r).sort((a, b) => a.columnIndex - b.columnIndex).map((c) => String(c.content ?? "").trim());
+  for (const t of result?.tables ?? []) {
+    for (let r = 0; r < t.rowCount; r++) {
+      const line = cells(t, r); if (!line.length) continue;
+      const text = line.join(" ").replace(/\s+/g, " ").trim(); if (text.length < 3) continue;
+      const money = line.map(amount).filter((x): x is number => x != null);
+      const bill = line.map((c) => /^\d{3,6}$/.exec(c.trim())?.[0]).find(Boolean);
+      let best: any, score = 0;
+      for (const sh of shops) { const s = likeness(text, sh.name); if (s > score) { score = s; best = sh; } }
+      const row: SheetRow = { text, bill_no: bill, amount_paise: money.length ? money[money.length - 1] : undefined, match: "none" };
+      if (best && score >= 0.5) { row.retailer_id = best.id; row.retailer_name = best.name; row.match = "name"; }
+      if (row.amount_paise || row.retailer_id) rows.push(row);
+    }
+  }
+  return { engine: "azure-document-intelligence", kind, rows, total_paise: rows.reduce((s, r) => s + (r.amount_paise ?? 0), 0), names_on_sheet: rows.map((r) => r.text) };
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setup, login, provisionTenant } from "./helpers.js";
 import { loadBadri, BADRI } from "../src/badri.js";
+import { todayIST } from "../src/db.js";
 
 const SPEC = "owner:Xk39mtq7;office:Pq48wzn6;vijay:Ab52nrw8;santhosh:Cd64pqz3;auditor:Gh81mnp5";
 
@@ -315,4 +316,41 @@ test("A week of trading put through the app gives every report and every login s
   assert.ok((await audit.get("/api/reports/sales_by_product")).rows.length > 0, "the auditor can read the reports");
   assert.ok((await owner.get("/api/shop-confirmations?only_no=1")).length >= 1);
   assert.ok((await owner.get("/api/inbox")).items.length > 0, "the owner's bell has today's news");
+});
+
+test("A day sheet photographed by the owner or the salesman becomes real collections, and two sheets for one day add up", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const { setAnalyzer } = await import("../src/ocr.js");
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI), field = await login(app, "vijay", "Ab52nrw8", BADRI), office = await login(app, "office", "Pq48wzn6", BADRI);
+  const shops = await field.get("/api/retailers"); const a = shops[0], b = shops[1];
+  // a stand-in for the reading service: it returns a table the way the real one does, with the shop names as written on paper
+  const table = (rows: string[][]) => ({ tables: [{ rowCount: rows.length, cells: rows.flatMap((r, ri) => r.map((content, ci) => ({ rowIndex: ri, columnIndex: ci, content }))) }] });
+  setAnalyzer(async () => table([["1", "6296", a.name, "1376"], ["2", "6163", b.name, "2168"], ["3", "5730", b.name, "948"]]));
+  try {
+    const up = await field.post("/api/documents", { kind: "CollectionSheet", filename: "sheet.jpg", mime: "image/jpeg", data: Buffer.from("not a real photo, the reader is stood in for").toString("base64") });
+    assert.equal(up.status, 201, JSON.stringify(up.body)); assert.equal(up.body.read, "done");
+    const d = await field.get(`/api/documents/${up.body.id}`);
+    assert.equal(d.draft.kind, "CollectionSheet"); assert.equal(d.draft.rows.length, 3);
+    assert.equal(d.draft.rows[0].retailer_id, a.id, "the shop on the paper is matched to the shop on file");
+    assert.equal(d.draft.rows[0].amount_paise, 137600); assert.equal(d.draft.rows[0].bill_no, "6296");
+    const rows = d.draft.rows.map((r: any, i: number) => ({ retailer_id: r.retailer_id, amount_paise: r.amount_paise, bill_no: r.bill_no, row: i }));
+    const vj = (await field.get("/api/me")).user.id;
+    assert.equal((await field.post("/api/day-sheets/apply", { document_id: up.body.id, salesman_id: vj, business_date: todayIST(), rows })).status, 201);
+    assert.equal((await field.post("/api/day-sheets/apply", { document_id: up.body.id, salesman_id: vj, business_date: todayIST(), rows })).status, 409, "one sheet is never entered twice");
+    const owed = (await owner.get(`/api/retailers/${b.id}/dues`)).balance_paise;
+    assert.equal((db.prepare("SELECT COUNT(*) n FROM receipt").get() as any).n, 3, "the same shop twice on one sheet is two collections");
+    // the afternoon round: a second sheet for the same day adds to the first, it does not replace it
+    setAnalyzer(async () => table([["1", "6300", a.name, "500"]]));
+    const up2 = await office.post("/api/documents", { kind: "CollectionSheet", filename: "afternoon.jpg", mime: "image/jpeg", data: Buffer.from("the afternoon round, a second sheet").toString("base64") });
+    assert.equal((await owner.post("/api/day-sheets/apply", { document_id: up2.body.id, salesman_id: vj, business_date: todayIST(), rows: [{ retailer_id: a.id, amount_paise: 50000, bill_no: "6300", row: 0 }] })).body.collections, 1);
+    assert.equal((db.prepare("SELECT COUNT(*) n FROM receipt").get() as any).n, 4);
+    assert.equal((db.prepare("SELECT COALESCE(SUM(amount_paise),0) n FROM receipt").get() as any).n, 137600 + 216800 + 94800 + 50000);
+    assert.ok(owed >= 0);
+    // a salesman may enter only his own sheet
+    const st = (await owner.get("/api/field-staff")).find((s: any) => s.display_name === "Santhosh");
+    const up3 = await field.post("/api/documents", { kind: "CollectionSheet", filename: "x.jpg", mime: "image/jpeg", data: Buffer.from("a third sheet for the test").toString("base64") });
+    assert.equal((await field.post("/api/day-sheets/apply", { document_id: up3.body.id, salesman_id: st.id, business_date: todayIST(), rows: [{ retailer_id: a.id, amount_paise: 100, row: 0 }] })).status, 403);
+    assert.equal((await office.getRaw("/api/field-staff")).status, 200);
+  } finally { setAnalyzer(undefined); }
 });

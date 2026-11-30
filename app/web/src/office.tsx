@@ -5,6 +5,7 @@ import { useLang, useT } from "./i18n";
 import { Err, Loading } from "./ui";
 import { go } from "./field";
 import { MessagesCard } from "./messages";
+import { DaySheet } from "./daysheet";
 
 const msg = (e: unknown) => (e instanceof ApiErr ? e.message : "Error");
 
@@ -16,6 +17,7 @@ export function Day() {
   const sum = (f: (x: any) => boolean) => (d?.totals ?? []).filter(f).reduce((s: number, x: any) => s + x.paise, 0);
   return (
     <div className="page">
+      <DaySheet mine={false} meId="" />
       <label className="datebtn"><CalendarDays size={22} aria-hidden /><span>{fmtDate(date)}</span><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t("pickDate")} /></label>
       <button className="btn ghost block" onClick={() => go("#/dues")}>{t("dues")}</button>
       <Err msg={err} />{!d && !err && <Loading />}
