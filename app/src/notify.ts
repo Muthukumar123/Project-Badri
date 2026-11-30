@@ -61,6 +61,12 @@ const TEMPLATES: Record<string, Tpl> = {
   expiry_alert: { audience: "owner",
     ta: ["காலாவதி எச்சரிக்கை", "நாணயம்: {count} பொருட்கள் {days} நாட்களுக்குள் காலாவதியாகும்: {list}. விரைவாக விற்கவும். {business}."],
     en: ["Expiry alert", "Naanayam: {count} items expire within {days} days: {list}. Please sell them first. {business}."] },
+  credit_limit: { audience: "owner",
+    ta: ["கடன் வரம்பு தாண்டியது", "நாணயம்: {shop} கடையின் பாக்கி {balance}, வரம்பு {limit} ஐ தாண்டிவிட்டது ({bill_no}). பணம் வசூலிக்கவும். {business}."],
+    en: ["Credit limit crossed", "Naanayam: {shop} now owes {balance}, over its limit of {limit} ({bill_no}). Please collect before more goods go. {business}."] },
+  order_confirmed: { audience: "shop",
+    ta: ["உங்கள் ஆர்டர் உறுதியானது", "நாணயம்: உங்கள் ஆர்டர் {order_no} உறுதி செய்யப்பட்டது. விரைவில் அனுப்புவோம். {business}."],
+    en: ["Your order is confirmed", "Naanayam: your order {order_no} is confirmed. We will send it soon. {business}."] },
   test: { audience: "owner",
     ta: ["சோதனை செய்தி", "நாணயம்: இது ஒரு சோதனை செய்தி. இது வந்துவிட்டால் அமைப்பு சரியாக உள்ளது. {business}."],
     en: ["Test message", "Naanayam: this is a test message. If you can read it, the setup works. {business}."] },
@@ -186,6 +192,11 @@ export function notify(db: Db, tenantId: string, code: string, entityId: string,
     for (const r of recipients(db, tenantId, target)) {
       const c = compose(code, r.lang, all);
       const who = r.retailerId ?? r.userId!;
+      // The bell inside the portal: always on, both languages kept so the screen can show the one the person reads.
+      if (!only) {   // a one-channel message (a password code, a test) never goes to the bell
+      const ta = compose(code, "ta", all), en = compose(code, "en", all);
+      db.prepare("INSERT INTO inbox_item (id, tenant_id, to_user_id, to_retailer_id, template_code, title_ta, title_en, body_ta, body_en, dedupe_key) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")
+        .run(uid(), tenantId, r.userId ?? null, r.retailerId ?? null, code, ta.subject, en.subject, ta.body, en.body, `${code}:${entityId}:Portal:${who}`); }
       const plans: { channel: Channel; to: string }[] = [];
       if (r.email && r.emailOn && (!only || only === "Email")) plans.push({ channel: "Email", to: r.email });
       if (r.phone && r.whatsappOn && (!only || only === "WhatsApp")) plans.push({ channel: "WhatsApp", to: r.phone });

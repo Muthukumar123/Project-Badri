@@ -743,6 +743,22 @@ A one-time code emailed to a staff member who forgot their password
 | tries | int | default 0 |
 | used_at | ts | optional |
 
+### `inbox_item`
+A message shown inside the portal (the bell). One per person; the shop has its own. Always on, no switch
+
+| Column | Type | Notes |
+|---|---|---|
+| to_user_id | → app_user | optional |
+| to_retailer_id | → retailer | optional |
+| template_code | text(40) |  |
+| title_ta | text(200) |  |
+| title_en | text(200) |  |
+| body_ta | text(1500) |  |
+| body_en | text(1500) |  |
+| read_at | ts | optional |
+| dedupe_key | text(160) | optional |
+| _uniqueif_ | tenant_id, dedupe_key | dedupe_key IS NOT NULL | |
+
 ### `message_out`
 Every confirmation we try to send by email or WhatsApp, and what happened to it
 

@@ -22,11 +22,13 @@ import { stockRoutes } from "./routes/stock.js";
 import { orderRoutes } from "./routes/orders.js";
 import { deliveryRoutes } from "./routes/delivery.js";
 import { shopRoutes } from "./routes/shop.js";
+import { backupRoutes } from "./routes/backup.js";
+import { inboxRoutes } from "./routes/inbox.js";
 import { reportRoutes } from "./routes/reports.js";
 
 const isOpen = (url: string) => /^\/api\/(auth\/(login|forgot|reset)|public\/)/.test(url);
 
-export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string }
+export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string; dataDir?: string }
 
 export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   const app = Fastify({ logger: o.production ? { level: "info", redact: ["req.headers.cookie", "req.headers.authorization"] } : false, trustProxy: true, bodyLimit: 1_000_000 });
@@ -81,6 +83,8 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   deliveryRoutes(app);
   shopRoutes(app, o);
   reportRoutes(app);
+  inboxRoutes(app);
+  backupRoutes(app, o);
 
   if (o.webRoot && existsSync(o.webRoot)) {
     await app.register(fastifyStatic, { root: o.webRoot, wildcard: false });

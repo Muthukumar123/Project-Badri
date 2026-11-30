@@ -117,13 +117,32 @@ export function Shop({ me, id }: { me: Me; id: string }) {
       {can("retailer.write") && <ShopAccess id={id} />}
       {can("receipt.create") && <details className="card"><summary><b>{t("receiptsToShop")}</b></summary><ContactForm path={`/api/contacts/retailer/${id}`} shop /></details>}
       {sent && <div className="okbox" role="status">{t("requestSent")}</div>}
-      {ret && <div className="card">
+      {ret && <ReturnGoods id={id} onSent={() => { setRet(null); setSent(true); }} />}
+      {ret && <details className="card"><summary><b>{t("priceDiffOther")}</b></summary>
         <h2>{t("returned")}</h2>
         <div className="display">{typed(ret.amount)}</div><NumPad value={ret.amount} onChange={(v) => setRet({ ...ret, amount: v })} max={12} decimal />
         <div className="seg" style={{ margin: "10px 0" }}>{(["Return", "Damage", "PriceDifference", "Other"] as const).map((k) => <button key={k} className={ret.reason === k ? "on" : ""} onClick={() => setRet({ ...ret, reason: k })}>{t(("ret_" + k) as any)}</button>)}</div>
-        <button className="btn go block" disabled={toPaise(ret.amount) < 1} onClick={async () => { try { await api.post("/api/credit-notes", { retailer_id: id, amount_paise: toPaise(ret.amount), reason: ret.reason }); setRet(null); setSent(true); } catch (e) { setErr(msg(e, t)); } }}>{t("send")}</button></div>}
+        <button className="btn go block" disabled={toPaise(ret.amount) < 1} onClick={async () => { try { await api.post("/api/credit-notes", { retailer_id: id, amount_paise: toPaise(ret.amount), reason: ret.reason }); setRet(null); setSent(true); } catch (e) { setErr(msg(e, t)); } }}>{t("send")}</button></details>}
     </div>
   );
+}
+
+// ---------------------------------------------------------------- goods a shop sends back
+function ReturnGoods({ id, onSent }: { id: string; onSent: () => void }) {
+  const t = useT(); const [lang] = useLang(); const ta = lang === "ta";
+  const [bills, setBills] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [pick, setPick] = useState<Record<string, { qty: number; disp: "Resaleable" | "Damaged" | "Expired" }>>({}); const [reason, setReason] = useState(""); const [bill, setBill] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get<any[]>(`/api/retailers/${id}/returnable`).then(setBills).catch((e) => setErr(msg(e, t))); }, [id]);
+  const cur = bills?.find((b) => b.id === bill); const chosen = cur ? cur.lines.filter((l: any) => (pick[l.id]?.qty ?? 0) > 0) : [];
+  const send = async () => { if (!cur) return; setBusy(true); setErr(null); try { await api.post("/api/returns", { invoice_id: cur.id, reason: reason.trim() || "Goods returned", lines: chosen.map((l: any) => ({ invoice_line_id: l.id, qty_pcs: pick[l.id]!.qty, disposition: pick[l.id]!.disp })) }); onSent(); } catch (e) { setErr(msg(e, t)); } finally { setBusy(false); } };
+  return (<div className="card"><h2>{t("returnGoods")}</h2><Err msg={err} />{!bills && !err && <Loading />}
+    {bills && !bills.length && <div className="muted">{t("nothingToReturn")}</div>}
+    {bills?.map((b) => <button key={b.id} className={`btn ${bill === b.id ? "go" : "ghost"} block`} style={{ marginTop: 6 }} onClick={() => { setBill(b.id); setPick({}); }}>{billLabel(b.bill_no)} · {fmtDate(b.bill_date)}</button>)}
+    {cur && <div style={{ marginTop: 10 }}>{cur.lines.map((l: any) => <div key={l.id} style={{ marginTop: 10 }}><b>{ta && l.name_ta ? l.name_ta : l.name}</b> <span className="muted">(≤ {l.room})</span>
+      <Stepper value={pick[l.id]?.qty ?? 0} max={l.room} onChange={(x) => setPick({ ...pick, [l.id]: { qty: x, disp: pick[l.id]?.disp ?? "Resaleable" } })} />
+      {(pick[l.id]?.qty ?? 0) > 0 && <div className="seg" style={{ marginTop: 6 }}>{(["Resaleable", "Damaged", "Expired"] as const).map((k) => <button key={k} className={(pick[l.id]?.disp ?? "Resaleable") === k ? "on" : ""} onClick={() => setPick({ ...pick, [l.id]: { qty: pick[l.id]!.qty, disp: k } })}>{t(("disp_" + k) as any)}</button>)}</div>}</div>)}
+      <label className="f" style={{ marginTop: 10 }}>{t("reasonLabel")}<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <button className="btn go big block" style={{ marginTop: 8 }} disabled={busy || !chosen.length} onClick={send}>{t("send")}</button></div>}</div>);
 }
 
 // ---------------------------------------------------------------- collect money: amount, how paid, check, save
@@ -211,7 +230,7 @@ export function Bill({ id }: { id: string }) {
     catch (e) { setErr(msg(e, t)); } finally { setBusy(false); }
   };
   if (done) return <div className="page"><div className="okbox" style={{ textAlign: "center" }}><CheckCircle2 size={56} aria-hidden /><div style={{ fontSize: 22 }}>{t("billDone")}</div><div className="num" style={{ fontSize: 34 }}>{rupees(done.total_paise)}</div><div>{done.bill_no}</div></div>
-    {done.credit_warning && <div className="err">{t("creditWarn")}</div>}<button className="btn go block" onClick={() => go(`#/shop/${id}`)}>{t("back")}</button></div>;
+    <a className="btn block" style={{ marginBottom: 8 }} href={`/api/invoices/${done.id}/print`} target="_blank" rel="noreferrer">🖨 {t("printBill")}</a>{done.credit_warning && <div className="err">{t("creditWarn")}</div>}<button className="btn go block" onClick={() => go(`#/shop/${id}`)}>{t("back")}</button></div>;
   return (
     <div className="page">
       <button className="btn ghost" onClick={() => go(`#/shop/${id}`)}><ArrowLeft aria-hidden /> {t("back")}</button>

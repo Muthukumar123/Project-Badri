@@ -5,6 +5,7 @@ import { ApiError, audit, bad, conflict, ctxOf, need, nextNumber, notFound, type
 import { addDays, fiscalYear, nowIso, todayIST, uid, type Db } from "../db.js";
 import { ensureVisit } from "../ledger.js";
 import { hashPassword, normName, randomPassword, readSession, signSession, verifyPassword } from "../security.js";
+import { renderInvoice } from "../invoicePrint.js";
 import { inr, notify, shopName } from "../notify.js";
 import type { AppOpts } from "../app.js";
 
@@ -39,6 +40,24 @@ export function shopRoutes(app: FastifyInstance, o: AppOpts) {
     if (!r || r.access !== "Active" || r.status === "Closed") throw new ApiError(401, "unauthenticated", "Please sign in");
     return { tenantId: s.t as string, retailerId: rid, shop: r };
   }
+
+  app.get("/api/public/shop/bills/:id/print", async (req, reply) => {
+    const s = shopOf(req as any); const { id } = req.params as { id: string };
+    const html = renderInvoice(db, s.tenantId, id, s.retailerId); if (!html) throw notFound("Bill not found");
+    reply.type("text/html; charset=utf-8").header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"); return html;
+  });
+
+  // ---- the shop's bell ---------------------------------------------------------------------------
+  app.get("/api/public/shop/inbox", async (req) => {
+    const s = shopOf(req as any);
+    const items = db.prepare("SELECT id, template_code code, title_ta, title_en, body_ta, body_en, read_at, created_at FROM inbox_item WHERE tenant_id=? AND to_retailer_id=? ORDER BY created_at DESC, id DESC LIMIT 40").all(s.tenantId, s.retailerId);
+    const unread = (db.prepare("SELECT COUNT(*) n FROM inbox_item WHERE tenant_id=? AND to_retailer_id=? AND read_at IS NULL").get(s.tenantId, s.retailerId) as any).n as number;
+    return { unread, items };
+  });
+  app.post("/api/public/shop/inbox/read", async (req) => {
+    const s = shopOf(req as any);
+    return { marked: db.prepare("UPDATE inbox_item SET read_at=datetime('now') WHERE tenant_id=? AND to_retailer_id=? AND read_at IS NULL").run(s.tenantId, s.retailerId).changes };
+  });
 
   // ---- the office gives a shop its PIN --------------------------------------------------------
   app.post("/api/retailers/:id/shop-access", async (req) => {
@@ -175,6 +194,13 @@ export function shopRoutes(app: FastifyInstance, o: AppOpts) {
     const last = db.prepare(`SELECT l.product_id, l.rate_paise FROM sales_invoice_line l JOIN sales_invoice i ON i.id=l.invoice_id WHERE l.tenant_id=? AND i.retailer_id=? AND i.status<>'Cancelled' ORDER BY i.bill_date, i.created_at`).all(s.tenantId, s.retailerId) as any[];
     const m = new Map<string, number>(); for (const l of last) m.set(l.product_id, l.rate_paise);
     return rows.map((p) => ({ ...p, last_rate_paise: m.get(p.id) ?? null }));
+  });
+
+  /** The shop's recent orders with their items, so it can see where each one is and ask for the same again. */
+  app.get("/api/public/shop/orders", async (req) => {
+    const s = shopOf(req as any);
+    const os = db.prepare("SELECT id, order_no, order_date, delivery_date, status FROM sales_order WHERE tenant_id=? AND retailer_id=? AND status<>'Cancelled' ORDER BY created_at DESC LIMIT 10").all(s.tenantId, s.retailerId) as any[];
+    return os.map((o) => ({ ...o, lines: db.prepare("SELECT l.product_id, p.name, p.name_ta, l.qty_pcs FROM sales_order_line l JOIN product p ON p.id=l.product_id WHERE l.order_id=? AND l.tenant_id=? ORDER BY l.line_no").all(o.id, s.tenantId) }));
   });
 
   app.post("/api/public/shop/orders", tight, async (req, reply) => {

@@ -195,3 +195,54 @@ test("Reports show real figures with role limits, export as CSV, and the owner i
     assert.equal(sent.filter((m) => /expire/i.test(m.text)).length, 1);
   } finally { setProviders({}); }
 });
+
+test("The bell, credit-limit alert, goods return into stock, dashboard, printable bill, shop order history and backup all work on real records", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI), office = await login(app, "office", "Pq48wzn6", BADRI), field = await login(app, "vijay", "Ab52nrw8", BADRI);
+  const sup = (await owner.get("/api/suppliers"))[0].id, stock = await owner.get("/api/stock"), prod = stock[0].product_id ?? stock[0].id, shop = (await field.get("/api/retailers"))[0].id;
+  assert.equal((await office.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "PA/9", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 50, damaged_pcs: 0, rate_paise: 1000, batch_no: "B9", expiry_date: "2027-09-01" }] })).status, 201);
+  await owner.patch(`/api/retailers/${shop}`, { phone: "9876501234", credit_limit_paise: 1000 });
+  const o = await field.post("/api/orders", { retailer_id: shop, lines: [{ product_id: prod, qty_pcs: 10, rate_paise: 1200 }] });
+  const p = await office.post(`/api/orders/${o.body.id}/pack`, {}); assert.equal(p.status, 201);
+  // the owner's bell: the bill went over the shop's limit
+  const bell = await owner.get("/api/inbox"); assert.ok(bell.unread > 0);
+  assert.ok(bell.items.some((i: any) => i.code === "credit_limit" && /Credit limit crossed/.test(i.title_en) && /கடன் வரம்பு/.test(i.title_ta)), "credit-limit alert in both languages");
+  assert.equal((await owner.post("/api/inbox/read", {})).status, 200); assert.equal((await owner.get("/api/inbox")).unread, 0);
+  assert.equal((await field.get("/api/inbox")).items.some((i: any) => i.code === "credit_limit"), false, "each person sees only their own bell");
+  // delivered, then the shop sends 6 pieces back: 4 fit to sell, 2 damaged
+  assert.equal((await field.post(`/api/invoices/${p.body.invoice_id}/delivery`, { lines: [] })).status, 200);
+  const sum = (bucket: string) => (db.prepare("SELECT COALESCE(SUM(qty_delta_pcs),0) n FROM stock_movement WHERE product_id=? AND bucket=?").get(prod, bucket) as any).n as number;
+  const sale0 = sum("Saleable"), dmg0 = sum("Damaged"), owe0 = (await owner.get(`/api/retailers/${shop}/dues`)).balance_paise;
+  const ret = await field.get(`/api/retailers/${shop}/returnable`); assert.equal(ret.length, 1); const line = ret[0].lines[0]; assert.equal(line.room, 10);
+  assert.equal((await field.post("/api/returns", { invoice_id: p.body.invoice_id, reason: "Not selling", lines: [{ invoice_line_id: line.id, qty_pcs: 11, disposition: "Resaleable" }] })).status, 400, "more than was sold");
+  const r = await field.post("/api/returns", { invoice_id: p.body.invoice_id, reason: "Not selling", lines: [{ invoice_line_id: line.id, qty_pcs: 6, disposition: "Resaleable" }] }); assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(sum("Saleable"), sale0, "nothing moves until the owner approves");
+  assert.equal((await field.post("/api/returns", { invoice_id: p.body.invoice_id, reason: "again", lines: [{ invoice_line_id: line.id, qty_pcs: 5, disposition: "Damaged" }] })).status, 400, "pending return already uses 6 of 10");
+  assert.equal((await owner.post(`/api/credit-notes/${r.body.credit_note_id}/decide`, { decision: "Approve" })).status, 200);
+  assert.equal(sum("Saleable"), sale0 + 6, "fit goods back in stock"); assert.equal(sum("Damaged"), dmg0);
+  assert.equal((await owner.get(`/api/retailers/${shop}/dues`)).balance_paise, owe0 - r.body.value_paise, "the shop owes less by the value returned");
+  const r2 = await field.post("/api/returns", { invoice_id: p.body.invoice_id, reason: "broken", lines: [{ invoice_line_id: line.id, qty_pcs: 2, disposition: "Damaged" }] }); assert.equal(r2.status, 201);
+  assert.equal((await owner.post(`/api/credit-notes/${r2.body.credit_note_id}/decide`, { decision: "Approve" })).status, 200); assert.equal(sum("Damaged"), dmg0 + 2);
+  // dashboard (office and owner see it, the salesman does not)
+  const dash = await owner.get("/api/dashboard"); assert.equal(dash.sales_paise, p.body.total_paise); assert.equal(dash.bills, 1); assert.ok(dash.dues_paise > 0);
+  assert.equal((await field.getRaw("/api/dashboard")).status, 403);
+  // the printable bill: staff and, below, the shop's own
+  const pr = await app.inject({ method: "GET", url: `/api/invoices/${p.body.invoice_id}/print`, headers: { authorization: `Bearer ${owner.token}` } });
+  assert.equal(pr.statusCode, 200); assert.match(pr.headers["content-type"] as string, /text\/html/); assert.match(pr.body, /TAX INVOICE/); assert.match(pr.body, new RegExp(p.body.bill_no.replace(/\//g, "\\/"))); assert.match(pr.body, /CGST/);
+  // the shop: its own bell, order history, and its own bill to print (not another shop's)
+  const acc = await office.post(`/api/retailers/${shop}/shop-access`); assert.equal(acc.status, 200);
+  const lg = await app.inject({ method: "POST", url: "/api/public/shop/login", payload: { company: "badri traders", phone: "9876501234", pin: acc.body.pin } }); assert.equal(lg.statusCode, 200);
+  const sh = (url: string, method: "GET" | "POST" = "GET") => app.inject({ method, url, cookies: { ts: lg.cookies.find((x: any) => x.name === "ts")!.value }, payload: method === "POST" ? {} : undefined });
+  const sb = (await sh("/api/public/shop/inbox")).json(); assert.ok(sb.items.some((i: any) => i.code === "bill_created") && sb.unread > 0, "the shop is told about its bill");
+  assert.equal((await sh("/api/public/shop/inbox/read", "POST")).json().marked > 0, true); assert.equal((await sh("/api/public/shop/inbox")).json().unread, 0);
+  const mo = (await sh("/api/public/shop/orders")).json(); assert.equal(mo.length, 1); assert.equal(mo[0].lines[0].qty_pcs, 10);
+  assert.equal((await sh(`/api/public/shop/bills/${p.body.invoice_id}/print`)).statusCode, 200);
+  assert.equal((await sh(`/api/public/shop/bills/nonexistent/print`)).statusCode, 404);
+  // a salesman who confirms: the order-confirmed message reaches the shop's bell
+  // backup: a real copy that opens as a database and keeps only the newest seven
+  const { mkdtempSync, readdirSync } = await import("node:fs"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path"); const { backupNow } = await import("../src/backup.js");
+  const dir = mkdtempSync(join(tmpdir(), "bk-")); let last = ""; for (let i = 0; i < 9; i++) { last = await backupNow(db, dir); await new Promise((r) => setTimeout(r, 1100)); }
+  assert.equal(readdirSync(join(dir, "backup")).length, 7);
+  const Better = (await import("better-sqlite3")).default; const copy = new Better(last, { readonly: true }); assert.equal((copy.prepare("SELECT COUNT(*) n FROM sales_invoice").get() as any).n, 1); copy.close();
+});

@@ -134,7 +134,7 @@ export function Staff({ me }: { me: Me }) {
   return (
     <div className="page"><Err msg={err} />
       {shown && <div className="okbox"><div>{t("tempPassword")}</div><div className="num" style={{ fontSize: 30 }}>{shown}</div></div>}
-      <UpiCard /><MessagesCard /><ImportCard />
+      <UpiCard /><MessagesCard /><ImportCard />{me.roles.includes("Owner") && <BackupCard />}
       <div className="card"><h2><UserPlus aria-hidden size={22} /> {t("addStaff")}</h2>
         <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="f">{t("userIdOpt")}<input autoCapitalize="none" autoCorrect="off" value={f.uid} onChange={(e) => setF({ ...f, uid: e.target.value.replace(/\s/g, "") })} /></label>
@@ -180,4 +180,14 @@ function ImportCard() {
         {res.results.filter((r: any) => r.status === "error").map((r: any) => <div key={r.line} className="err" style={{ marginTop: 6 }}>{r.line}: {r.name} — {r.message}</div>)}</div>}
     </details>
   );
+}
+
+/** The owner's copy of all records. The server also keeps the newest seven on its own storage. */
+function BackupCard() {
+  const [lang] = useLang(); const ta = lang === "ta"; const [d, setD] = useState<{ enabled: boolean; files: { name: string; at: string }[] } | null>(null);
+  useEffect(() => { api.get<any>("/api/backup").then(setD).catch(() => undefined); }, []);
+  if (!d?.enabled) return null;
+  return (<div className="card"><h2>{ta ? "பாதுகாப்பு நகல் (Backup)" : "Backup"}</h2>
+    <div className="muted">{d.files[0] ? `${ta ? "கடைசி நகல்" : "Last copy"}: ${new Date(d.files[0].at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : (ta ? "இன்னும் நகல் இல்லை" : "No copy yet")} · {ta ? "ஒவ்வொரு நாளும் தானாக" : "automatic every day, newest 7 kept"}</div>
+    <a className="btn block" style={{ marginTop: 8 }} href="/api/backup/download">{ta ? "இப்போது நகல் எடுத்து பதிவிறக்கு" : "Take a copy now and download"}</a></div>);
 }

@@ -1152,6 +1152,31 @@ CREATE TABLE password_reset (
 );
 CREATE INDEX ix_password_reset_fk_user_id ON password_reset (tenant_id, user_id);
 
+-- A message shown inside the portal (the bell). One per person; the shop has its own. Always on, no switch
+CREATE TABLE inbox_item (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  to_user_id TEXT NULL,
+  to_retailer_id TEXT NULL,
+  template_code TEXT NOT NULL,
+  title_ta TEXT NOT NULL,
+  title_en TEXT NOT NULL,
+  body_ta TEXT NOT NULL,
+  body_en TEXT NOT NULL,
+  read_at TEXT NULL,
+  dedupe_key TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT fk_inbox_item_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_inbox_item_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_inbox_item_to_user_id FOREIGN KEY (tenant_id, to_user_id) REFERENCES app_user (tenant_id, id),
+  CONSTRAINT fk_inbox_item_to_retailer_id FOREIGN KEY (tenant_id, to_retailer_id) REFERENCES retailer (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_inbox_item_1 ON inbox_item (tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX ix_inbox_item_2 ON inbox_item (tenant_id, to_user_id, read_at);
+CREATE INDEX ix_inbox_item_3 ON inbox_item (tenant_id, to_retailer_id, read_at);
+CREATE INDEX ix_inbox_item_fk_to_user_id ON inbox_item (tenant_id, to_user_id);
+CREATE INDEX ix_inbox_item_fk_to_retailer_id ON inbox_item (tenant_id, to_retailer_id);
+
 -- Every confirmation we try to send by email or WhatsApp, and what happened to it
 CREATE TABLE message_out (
   id TEXT NOT NULL PRIMARY KEY,

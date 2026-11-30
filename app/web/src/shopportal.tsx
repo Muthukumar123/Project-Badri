@@ -4,6 +4,7 @@ import "./style.css";
 import { api, ApiErr, fmtDate, rupees } from "./api";
 import { useLang, setLang } from "./i18n";
 import { Err, Loading, Stepper, Top } from "./ui";
+import { Bell } from "./bell";
 import { brand } from "./brand";
 import { AuthFrame } from "./authframe";
 
@@ -11,6 +12,8 @@ import { AuthFrame } from "./authframe";
 // say whether the goods reached you and whether you paid, ask for goods. Nothing here changes the books by itself.
 type L = { ta: string; en: string };
 const W = {
+  sameAgain: { ta: "மீண்டும் இதே ஆர்டர்", en: "Order the same again" },
+  print: { ta: "பில் அச்சிடு / PDF", en: "Print bill / PDF" },
   title: { ta: "என் கடை கணக்கு", en: "My shop account" } as L,
   company: { ta: "வியாபாரி பெயர்", en: "Supplier name" } as L, phone: { ta: "கடை மொபைல் எண்", en: "Shop mobile number" } as L, pin: { ta: "ஆறு இலக்க PIN", en: "Six-digit PIN" } as L,
   enter: { ta: "உள்ளே", en: "Sign in" } as L, out: { ta: "வெளியே", en: "Sign out" } as L, bad: { ta: "பெயர், எண் அல்லது PIN தவறு", en: "Name, number or PIN is wrong" } as L,
@@ -53,7 +56,7 @@ export function ShopPortal() {
     useEffect(load, [load]);
     return (
       <div className="app portal"><Top title={ta && me.shop_ta ? me.shop_ta : me.shop} sub={me.business}
-        right={<button aria-label={L(W.out)} onClick={async () => { try { await api.post("/api/public/shop/logout"); } catch { /* ignore */ } onOut(); }}><LogOut size={20} aria-hidden /></button>} />
+        right={<><Bell base="/api/public/shop/inbox" /><button aria-label={L(W.out)} onClick={async () => { try { await api.post("/api/public/shop/logout"); } catch { /* ignore */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
         <Err msg={err} />{!st ? <Loading /> : tab === "home" ? <Account st={st} /> : tab === "bills" ? <Bills st={st} reload={load} /> : tab === "paid" ? <Paid st={st} reload={load} /> : <Order st={st} reload={load} done={() => setTab("home")} />}
         <nav className="bar" aria-label="menu"><div>
           {([["home", ReceiptIndianRupee, W.home], ["bills", CheckCircle2, W.bills], ["paid", ThumbsUp, W.paid], ["order", PackagePlus, W.order]] as const).map(([k, I, lbl]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><I aria-hidden /><span>{L(lbl)}</span></button>)}</div></nav></div>
@@ -81,6 +84,7 @@ export function ShopPortal() {
   function Bills({ st, reload }: { st: any; reload: () => void }) {
     return (<div className="page">{st.bills.length === 0 && <div className="card muted">{L(W.none)}</div>}
       {st.bills.map((b: any) => <div className="card" key={b.id}><div className="row"><div className="grow"><b>{b.bill_no.split("/").pop()}</b> · {fmtDate(b.bill_date)}<div className="muted">{b.status}</div></div><b className="num">{rupees(b.total_paise)}</b></div>
+        <a className="linkbtn" style={{ display: "inline-block", marginTop: 6 }} href={`/api/public/shop/bills/${b.id}/print`} target="_blank" rel="noreferrer">🖨 {L(W.print)}</a>
         {["Delivered", "PartDelivered"].includes(b.status) && (b.confirmed == null ? <div style={{ marginTop: 8 }}><div>{L(W.got)}</div><Say path={`/api/public/shop/bills/${b.id}/confirm`} then={reload} /></div> : <div className="muted" style={{ marginTop: 6 }}>{L(W.said)}: {b.confirmed ? L(W.yes) : L(W.no)}</div>)}</div>)}</div>);
   }
   function Paid({ st, reload }: { st: any; reload: () => void }) {
@@ -90,12 +94,17 @@ export function ShopPortal() {
   }
   function Order({ reload, done }: { st: any; reload: () => void; done: () => void }) {
     const [prods, setProds] = useState<any[] | null>(null); const [q, setQ] = useState(""); const [qty, setQty] = useState<Record<string, number>>({}); const [note, setNote] = useState(""); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false);
-    useEffect(() => { api.get<any[]>("/api/public/shop/products").then(setProds).catch((e) => setErr(msg(e, ta))); }, []);
+    const [mine, setMine] = useState<any[]>([]);
+    useEffect(() => { api.get<any[]>("/api/public/shop/products").then(setProds).catch((e) => setErr(msg(e, ta))); api.get<any[]>("/api/public/shop/orders").then(setMine).catch(() => undefined); }, []);
+    const STAT: Record<string, [string, string]> = { New: ["காத்திருக்கிறது", "Waiting for us to confirm"], Confirmed: ["உறுதியானது", "Confirmed"], Picking: ["தயாராகிறது", "Being packed"], Invoiced: ["பில் போடப்பட்டது", "Billed, on the way"], PartDelivered: ["பகுதி டெலிவரி", "Part delivered"], Delivered: ["டெலிவரி ஆனது", "Delivered"] };
+    const repeat = (o: any) => { const m: Record<string, number> = {}; for (const l of o.lines) if (prods?.some((p) => p.id === l.product_id)) m[l.product_id] = l.qty_pcs; setQty(m); window.scrollTo({ top: 0, behavior: "smooth" }); };
     const lines = Object.entries(qty).filter(([, n]) => n > 0).map(([product_id, qty_pcs]) => ({ product_id, qty_pcs }));
     const send = async () => { setErr(null); try { await api.post("/api/public/shop/orders", { lines, note: note || undefined }); setOk(true); setQty({}); reload(); setTimeout(done, 1800); } catch (e) { setErr(msg(e, ta)); } };
     if (!prods) return <Loading />;
     const list = prods.filter((p) => !q.trim() || `${p.name} ${p.name_ta ?? ""} ${p.brand ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
     return (<div className="page"><Err msg={err} />{ok && <div className="okbox" role="status">{L(W.sent)}</div>}
+      {mine.length > 0 && <details className="card"><summary><b>{L(W.myOrders)}</b></summary>{mine.map((o) => <div key={o.id} style={{ marginTop: 10 }}><div className="row"><b className="grow">{o.order_no.split("/").pop()} · {fmtDate(o.order_date)}</b><span className="pill">{(STAT[o.status] ?? [o.status, o.status])[ta ? 0 : 1]}</span></div>
+        <div className="muted">{o.lines.map((l: any) => `${ta && l.name_ta ? l.name_ta : l.name} × ${l.qty_pcs}`).join(", ")}</div><button className="btn ghost" style={{ marginTop: 4 }} onClick={() => repeat(o)}>{L(W.sameAgain)}</button></div>)}</details>}
       <input placeholder={L(W.search)} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
       {list.map((p) => <div className="card row" key={p.id}><div className="grow"><b>{ta && p.name_ta ? p.name_ta : p.name}</b><div className="muted">{p.brand ?? ""} · MRP {rupees(p.mrp_paise)}</div></div><Stepper value={qty[p.id] ?? 0} onChange={(n) => setQty({ ...qty, [p.id]: n })} /></div>)}
       <label className="f">{L(W.note)}<input value={note} onChange={(e) => setNote(e.target.value)} /></label>

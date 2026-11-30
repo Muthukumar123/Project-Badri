@@ -119,6 +119,8 @@ erDiagram
   sales_invoice |o--o{ shop_confirmation : "invoice_id"
   receipt |o--o{ shop_confirmation : "receipt_id"
   app_user ||--o{ password_reset : "user_id"
+  app_user |o--o{ inbox_item : "to_user_id"
+  retailer |o--o{ inbox_item : "to_retailer_id"
   retailer |o--o{ message_out : "to_retailer_id"
   app_user |o--o{ message_out : "to_user_id"
   receipt ||--o{ cheque_detail : "receipt_id"

@@ -114,6 +114,28 @@ export function expiryAlerts(db: Db, days = 60) {
 }
 
 export function reportRoutes(app: FastifyInstance) {
+  /** The owner's first screen: today in numbers, what is waiting for a decision, and what needs a look. */
+  app.get("/api/dashboard", async (req) => {
+    const c = ctxOf(req); need(c, "report.view");
+    const t = c.tenantId, today = todayIST(), n = (sql: string, ...a: unknown[]) => ((c.db.prepare(sql).get(t, ...a) as any)?.n ?? 0) as number;
+    const sales = c.db.prepare("SELECT COALESCE(SUM(total_paise),0) paise, COUNT(*) bills FROM sales_invoice WHERE tenant_id=? AND bill_date=? AND status<>'Cancelled'").get(t, today) as any;
+    const collected = c.db.prepare("SELECT COALESCE(SUM(amount_paise),0) paise, COALESCE(SUM(CASE WHEN mode='Cash' THEN amount_paise ELSE 0 END),0) cash FROM receipt WHERE tenant_id=? AND business_date=? AND status NOT IN ('Failed','Cancelled','Reversed')").get(t, today) as any;
+    const dues = c.db.prepare("SELECT COALESCE(SUM(balance_paise),0) total, COALESCE(SUM(CASE WHEN due_date<? THEN balance_paise ELSE 0 END),0) overdue, COUNT(DISTINCT CASE WHEN due_date<? THEN retailer_id END) overdue_shops FROM v_invoice_balance WHERE tenant_id=? AND balance_paise>0").get(today, today, t) as any;
+    const week = c.db.prepare("SELECT bill_date d, SUM(total_paise) paise FROM sales_invoice WHERE tenant_id=? AND bill_date>? AND status<>'Cancelled' GROUP BY bill_date ORDER BY bill_date").all(t, addDays(today, -7)) as any[];
+    return {
+      today, sales_paise: sales.paise, bills: sales.bills, collected_paise: collected.paise, collected_cash_paise: collected.cash,
+      dues_paise: dues.total, overdue_paise: dues.overdue, overdue_shops: dues.overdue_shops,
+      waiting: {
+        new_orders: n("SELECT COUNT(*) n FROM sales_order WHERE tenant_id=? AND status='New'"),
+        handovers: n("SELECT COUNT(*) n FROM cash_handover WHERE tenant_id=? AND status='Submitted'"),
+        credit_notes: n("SELECT COUNT(*) n FROM credit_note WHERE tenant_id=? AND status='Draft'"),
+        upi_to_check: n("SELECT COUNT(*) n FROM receipt WHERE tenant_id=? AND mode='Upi' AND status='Captured'"),
+        shop_complaints: n("SELECT COUNT(*) n FROM shop_confirmation WHERE tenant_id=? AND agreed=0 AND created_at>=?", addDays(today, -7)),
+      },
+      expiring_30: expiring(c.db, t, 30).length, week,
+    };
+  });
+
   const visible = (c: Ctx) => DEFS.filter((d) => can(c, "report.view") || (d.ownOk && can(c, "report.own_only")));
   app.get("/api/reports", async (req) => { const c = ctxOf(req); return visible(c).map(({ code, title, ta, group }) => ({ code, title, ta, group })); });
 

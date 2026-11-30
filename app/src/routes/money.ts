@@ -5,6 +5,7 @@ import { addDays, fiscalYear, nowIso, todayIST, uid } from "../db.js";
 import { assertRetailerInScope, beatScope, inClause } from "../scope.js";
 import { clearReceipt, ensureVisit, reverseReceipt } from "../ledger.js";
 import { takeForSale, reverseSale } from "../stock.js";
+import { renderInvoice } from "../invoicePrint.js";
 import { inr, notify, shopBalance, shopName, userName } from "../notify.js";
 
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
@@ -57,6 +58,7 @@ function issueInvoiceInner(c: Ctx, b: InvoiceInput, opts: { skipScope?: boolean;
     const bal = (c.db.prepare("SELECT balance_paise b FROM v_retailer_balance WHERE tenant_id=? AND retailer_id=?").get(c.tenantId, r.id) as any).b as number;
     audit(c, "invoice.created", "sales_invoice", id, null, { bill_no: billNo, total_paise: total, retailer_id: r.id });
     const warn = full.credit_limit_paise > 0 && bal > full.credit_limit_paise ? { credit_limit_paise: full.credit_limit_paise, balance_after_paise: bal } : undefined;
+    if (warn) notify(c.db, c.tenantId, "credit_limit", id, { shop: shopName(c.db, c.tenantId, r.id), balance: inr(bal), limit: inr(full.credit_limit_paise), bill_no: billNo }, { owners: true });
 
     return { id, bill_no: billNo, total_paise: total, taxable_paise: taxable, tax_paise: tax, round_off_paise: round, visit_id: visitId, balance_after_paise: bal, credit_warning: warn };
 }
@@ -118,6 +120,16 @@ export function moneyRoutes(app: FastifyInstance) {
     const lines = c.db.prepare("SELECT l.*, p.name product_name, p.name_ta product_name_ta FROM sales_invoice_line l JOIN product p ON p.id=l.product_id WHERE l.invoice_id=? AND l.tenant_id=? ORDER BY line_no").all(id, c.tenantId);
     const bal = c.db.prepare("SELECT balance_paise b FROM v_invoice_balance WHERE tenant_id=? AND invoice_id=?").get(c.tenantId, id) as any;
     return { ...inv, lines, balance_paise: bal?.b ?? inv.total_paise };
+  });
+
+  /** The bill as a page to print or save as PDF. */
+  app.get("/api/invoices/:id/print", async (req, reply) => {
+    const c = ctxOf(req); need(c, "invoice.read");
+    const { id } = req.params as { id: string };
+    const row = c.db.prepare("SELECT retailer_id, bill_date FROM sales_invoice WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
+    if (!row) throw notFound("Bill not found");
+    assertRetailerInScope(c, row.retailer_id, row.bill_date);
+    reply.type("text/html; charset=utf-8").header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"); return renderInvoice(c.db, c.tenantId, id);
   });
 
   app.post("/api/invoices/:id/cancel", async (req) => {

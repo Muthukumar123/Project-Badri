@@ -87,6 +87,8 @@ export function orderRoutes(app: FastifyInstance) {
     }
     if (o.status !== "New") throw conflict("bad_state", `Order is ${o.status}`);
     c.db.transaction(() => { c.db.prepare("UPDATE sales_order SET status='Confirmed' WHERE id=?").run(id); audit(c, "order.confirmed", "sales_order", id, { status: "New" }, { status: "Confirmed" }); allocateOpenOrders(c); })();
+    const oo = c.db.prepare("SELECT order_no, retailer_id FROM sales_order WHERE id=?").get(id) as any;
+    notify(c.db, c.tenantId, "order_confirmed", id, { order_no: oo.order_no }, { retailerId: oo.retailer_id }, undefined);
     return orderView(c, id);
   });
 

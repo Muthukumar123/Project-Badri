@@ -548,6 +548,20 @@ table password_reset "A one-time code emailed to a staff member who forgot their
   tries int default=0
   used_at ts null
 
+table inbox_item "A message shown inside the portal (the bell). One per person; the shop has its own. Always on, no switch"
+  to_user_id ref(app_user) null
+  to_retailer_id ref(retailer) null
+  template_code text(40)
+  title_ta text(200)
+  title_en text(200)
+  body_ta text(1500)
+  body_en text(1500)
+  read_at ts null
+  dedupe_key text(160) null
+  uniqueif(tenant_id, dedupe_key | dedupe_key IS NOT NULL)
+  index(tenant_id, to_user_id, read_at)
+  index(tenant_id, to_retailer_id, read_at)
+
 table message_out "Every confirmation we try to send by email or WhatsApp, and what happened to it"
   to_retailer_id ref(retailer) null
   to_user_id ref(app_user) null

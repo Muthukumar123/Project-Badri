@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { loadBadri } from "./badri.js";
 import { openDb } from "./db.js";
 import { startOutboxTimer } from "./notify.js";
+import { backupIfDue } from "./backup.js";
 import { expiryAlerts } from "./routes/reports.js";
 import { provisionTenant } from "./tenant.js";
 import { weakPassword } from "./security.js";
@@ -35,7 +36,9 @@ if (bb && bp && bo && bpin) {
 }
 startOutboxTimer(db);
 setInterval(() => { try { expiryAlerts(db); } catch (e) { console.error("Expiry alert failed:", (e as Error).message); } }, 6 * 3600e3).unref();
+const nightly = () => backupIfDue(db, dataDir).then((f) => { if (f) console.log("Backup written:", f); }).catch((e) => console.error("Backup failed:", (e as Error).message));
+setTimeout(nightly, 30_000).unref(); setInterval(nightly, 3 * 3600e3).unref();   // a copy at least once a day, newest 7 kept
 const here = dirname(fileURLToPath(import.meta.url));
-const app = await buildApp({ db, secret, production, webRoot: process.env.WEB_ROOT ?? join(here, "../public") });
+const app = await buildApp({ db, secret, production, dataDir, webRoot: process.env.WEB_ROOT ?? join(here, "../public") });
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: "0.0.0.0" });
 await loadBadri(app, db, process.env.BADRI_USERS).catch((e) => console.error("Badri onboarding failed:", e.message));

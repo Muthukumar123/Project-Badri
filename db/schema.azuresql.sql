@@ -1200,6 +1200,32 @@ CREATE TABLE password_reset (
 );
 CREATE INDEX ix_password_reset_fk_user_id ON password_reset (tenant_id, user_id);
 
+-- A message shown inside the portal (the bell). One per person; the shop has its own. Always on, no switch
+CREATE TABLE inbox_item (
+  id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_inbox_item_id DEFAULT NEWSEQUENTIALID(),
+  tenant_id UNIQUEIDENTIFIER NOT NULL,
+  to_user_id UNIQUEIDENTIFIER NULL,
+  to_retailer_id UNIQUEIDENTIFIER NULL,
+  template_code NVARCHAR(40) NOT NULL,
+  title_ta NVARCHAR(200) NOT NULL,
+  title_en NVARCHAR(200) NOT NULL,
+  body_ta NVARCHAR(1500) NOT NULL,
+  body_en NVARCHAR(1500) NOT NULL,
+  read_at DATETIME2(3) NULL,
+  dedupe_key NVARCHAR(160) NULL,
+  created_at DATETIME2(3) NOT NULL CONSTRAINT df_inbox_item_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT pk_inbox_item PRIMARY KEY (id),
+  CONSTRAINT fk_inbox_item_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_inbox_item_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_inbox_item_to_user_id FOREIGN KEY (tenant_id, to_user_id) REFERENCES app_user (tenant_id, id),
+  CONSTRAINT fk_inbox_item_to_retailer_id FOREIGN KEY (tenant_id, to_retailer_id) REFERENCES retailer (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_inbox_item_1 ON inbox_item (tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX ix_inbox_item_2 ON inbox_item (tenant_id, to_user_id, read_at);
+CREATE INDEX ix_inbox_item_3 ON inbox_item (tenant_id, to_retailer_id, read_at);
+CREATE INDEX ix_inbox_item_fk_to_user_id ON inbox_item (tenant_id, to_user_id);
+CREATE INDEX ix_inbox_item_fk_to_retailer_id ON inbox_item (tenant_id, to_retailer_id);
+
 -- Every confirmation we try to send by email or WhatsApp, and what happened to it
 CREATE TABLE message_out (
   id UNIQUEIDENTIFIER NOT NULL CONSTRAINT df_message_out_id DEFAULT NEWSEQUENTIALID(),

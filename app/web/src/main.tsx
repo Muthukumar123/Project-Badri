@@ -11,6 +11,8 @@ import { Bill, Collect, Handover, Shop, Shops, go } from "./field";
 import { Approvals, Day, Dues, Staff } from "./office";
 import { PayPage } from "./pay";
 import { Site } from "./site";
+import { Bell } from "./bell";
+import { Home } from "./home";
 import { Deliver, NewOrders, OrderScreen, Pack, Receive, Stock } from "./inventory";
 import { ShopPortal } from "./shopportal";
 import { Reports } from "./reports";
@@ -78,6 +80,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const simple = me.user.ui_mode === "Simple";
   const field = me.roles.some((r) => ["Salesman", "Delivery"].includes(r)) && !me.roles.includes("Owner");
   const tabs: Tab[] = [
+    { hash: "#/home", icon: Sparkles, label: t("homeTab"), show: has("report.view") && !field },
     { hash: "#/today", icon: Store, label: t("shops"), show: has("visit.read") },
     { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") && field },
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
@@ -101,6 +104,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "stock") body = <Stock me={me} />;
   else if (a === "receive") body = <Receive />;
   else if (a === "order" && b) body = <OrderScreen id={b} />;
+  else if (a === "home") body = <Home />;
   else if (a === "orders") body = <NewOrders />;
   else if (a === "pack") body = <Pack />;
   else if (a === "deliver") body = <Deliver />;
@@ -118,7 +122,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
   return (
     <div className={`app portal ${simple ? "simple" : ""}`}>
-      <Top title={title} sub={who} right={<><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
+      <Top title={title} sub={who} right={<><Bell base="/api/inbox" /><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
       {body}
