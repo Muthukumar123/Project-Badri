@@ -263,3 +263,56 @@ test("Opening stock from the supplier bills is entered once, with real batches, 
   assert.equal((db.prepare("SELECT COUNT(*) n FROM stock_batch WHERE expiry_date IS NOT NULL").get() as any).n, 18, "real expiry dates are on file");
   assert.equal((await owner.get("/api/reports/purchases_by_supplier")).rows.length, 2);
 });
+
+test("The two day sheets load as real bills, collections and cash handovers, and every role sees its own view of them", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const { loadBadriDays } = await import("../src/badriDay.js");
+  loadBadriDays(db); loadBadriDays(db);   // the second run changes nothing
+  const n = (sql: string) => (db.prepare(sql).get() as any).n as number;
+  assert.equal(n("SELECT COUNT(*) n FROM sales_invoice WHERE origin='Imported'"), 56, "13 Bommidi + 43 G.K. Road bills");
+  assert.equal(n("SELECT COUNT(*) n FROM receipt"), 33, "11 + 22 collections");
+  assert.equal(n("SELECT COUNT(*) n FROM cash_handover WHERE status='Submitted'"), 2);
+  assert.equal(n("SELECT COUNT(*) n FROM sales_invoice"), 56, "imported bills never create stock movements");
+  assert.equal(n("SELECT COALESCE(SUM(qty_delta_pcs),0) n FROM stock_movement"), 0);
+  // Vijay's own day: his cash adds up to what he counted (₹34,172 on the sheet)
+  const vj = db.prepare("SELECT h.notes_paise+h.coins_paise counted, h.expected_paise FROM cash_handover h JOIN app_user u ON u.id=h.salesman_id WHERE u.login_id='vijay'").get() as any;
+  assert.equal(vj.counted, 3417200); assert.equal(vj.expected_paise, 3418600, "what his collections add up to; the ₹14 against the cash he counted is the sheet's own difference, left for the owner to see");
+  const st = db.prepare("SELECT h.notes_paise+h.coins_paise counted FROM cash_handover h JOIN app_user u ON u.id=h.salesman_id WHERE u.login_id='santhosh'").get() as any;
+  assert.equal(st.counted, 8858600, "₹88,586 counted on Santhosh's sheet");
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI), field = await login(app, "vijay", "Ab52nrw8", BADRI), audit = await login(app, "auditor", "Gh81mnp5", BADRI);
+  assert.equal((await owner.get("/api/handovers?status=Submitted")).length, 2, "both days wait for the owner");
+  // bills brought from the paper books are balances, not sales made here, so they show in dues and never in the sales report
+  assert.equal((await owner.get("/api/reports/sales_by_shop")).rows.length, 0);
+  const aging = await owner.get("/api/reports/dues_aging"); assert.ok(aging.rows.length > 30, "the owner sees shops from both beats");
+  const mine = await field.get("/api/reports/collections_by_mode"); assert.equal(mine.totals.total_paise, 3418600, "the salesman sees his own day");
+  assert.ok((await owner.get("/api/dues")).some((d: any) => d.balance_paise > 0), "shops owe money the sheets show");
+  assert.equal((await audit.getRaw("/api/reports/dues_aging")).status, 200);
+});
+
+test("A week of trading put through the app gives every report and every login something real to show", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const { loadBadriStock } = await import("../src/badriStock.js"); const { loadBadriDays } = await import("../src/badriDay.js"); const { loadBadriWeek } = await import("../src/badriDemo.js");
+  await loadBadriStock(app, db, "x".repeat(40)); loadBadriDays(db);
+  await loadBadriWeek(app, db, "x".repeat(40)); await loadBadriWeek(app, db, "x".repeat(40));   // the second run changes nothing
+  const n = (sql: string) => (db.prepare(sql).get() as any).n as number;
+  const bills = n("SELECT COUNT(*) n FROM sales_invoice WHERE origin='Billing'"); assert.ok(bills >= 8, `bills made by the app: ${bills}`);
+  assert.equal(n("SELECT COUNT(*) n FROM sales_invoice WHERE origin='Billing' AND status IN ('Delivered','PartDelivered')"), bills, "every bill was delivered");
+  assert.ok(n("SELECT COUNT(*) n FROM receipt WHERE source='Field' AND client_op_id LIKE 'week-%'") >= 6);
+  assert.ok(n("SELECT COUNT(*) n FROM cash_handover WHERE status='Approved'") >= 1, "the owner approved the day's cash");
+  assert.ok(n("SELECT COUNT(*) n FROM sales_return WHERE status='Received'") >= 1, "goods came back into stock");
+  assert.ok(n("SELECT COUNT(*) n FROM shop_confirmation WHERE agreed=0") >= 1, "a shop raised a complaint");
+  assert.ok(n("SELECT COUNT(*) n FROM sales_order WHERE channel='RetailerLink'") >= 1, "a shop asked for goods itself");
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI), office = await login(app, "office", "Pq48wzn6", BADRI), field = await login(app, "vijay", "Ab52nrw8", BADRI), audit = await login(app, "auditor", "Gh81mnp5", BADRI);
+  for (const r of await owner.get("/api/reports")) {
+    const out = await owner.get(`/api/reports/${r.code}?days=365`);
+    if (["gst_summary", "sales_by_shop", "sales_by_beat", "sales_by_salesman", "sales_by_product", "dues_aging", "collections_by_mode", "collections_by_staff", "stock_on_hand", "purchases_by_supplier", "shop_disputes"].includes(r.code))
+      assert.ok(out.rows.length > 0, `${r.code} has no rows`);
+  }
+  assert.ok((await field.get("/api/reports/sales_by_shop")).rows.length > 0, "the salesman sees his own sales");
+  assert.ok((await office.get("/api/dashboard")).sales_paise > 0, "the office dashboard shows today's sales");
+  assert.ok((await audit.get("/api/reports/sales_by_product")).rows.length > 0, "the auditor can read the reports");
+  assert.ok((await owner.get("/api/shop-confirmations?only_no=1")).length >= 1);
+  assert.ok((await owner.get("/api/inbox")).items.length > 0, "the owner's bell has today's news");
+});

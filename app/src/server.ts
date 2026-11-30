@@ -1,6 +1,8 @@
 import { buildApp } from "./app.js";
 import { loadBadri } from "./badri.js";
 import { loadBadriStock } from "./badriStock.js";
+import { loadBadriDays } from "./badriDay.js";
+import { loadBadriWeek } from "./badriDemo.js";
 import { openDb } from "./db.js";
 import { startOutboxTimer } from "./notify.js";
 import { backupIfDue } from "./backup.js";
@@ -44,3 +46,5 @@ const app = await buildApp({ db, secret, production, dataDir, webRoot: process.e
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: "0.0.0.0" });
 await loadBadri(app, db, process.env.BADRI_USERS).catch((e) => console.error("Badri onboarding failed:", e.message));
 await loadBadriStock(app, db, secret).catch((e) => console.error("Opening stock load failed:", e.message));
+try { loadBadriDays(db); } catch (e) { console.error("Day sheet load failed:", (e as Error).message); }
+await loadBadriWeek(app, db, secret).catch((e) => console.error("Week load failed:", e.message));

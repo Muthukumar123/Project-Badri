@@ -40,7 +40,7 @@ export function stockRoutes(app: FastifyInstance) {
    */
   app.post("/api/goods-receipts", async (req, reply) => {
     const c = ctxOf(req); need(c, "stock.receive");
-    const b = z.object({ supplier_id: z.string(), invoice_no: z.string().min(1).max(40), invoice_date: date, vehicle_no: z.string().max(15).optional(), note: z.string().max(300).optional(), lines: z.array(lineIn).min(1).max(200) }).parse(req.body);
+    const b = z.object({ supplier_id: z.string(), invoice_no: z.string().min(1).max(40), invoice_date: date, vehicle_no: z.string().max(15).optional(), note: z.string().max(300).optional(), document_id: z.string().optional(), lines: z.array(lineIn).min(1).max(200) }).parse(req.body);
     const today = todayIST();
     if (b.invoice_date > today) throw bad("future_date", "The supplier's bill date cannot be in the future");
     const sup = c.db.prepare("SELECT id, name, payment_terms_days FROM supplier WHERE id=? AND tenant_id=? AND status='Active'").get(b.supplier_id, c.tenantId) as any;
@@ -63,8 +63,9 @@ export function stockRoutes(app: FastifyInstance) {
     let claim = 0;
     const out = c.db.transaction(() => {
       const hasShort = calc.some((l) => l.short > 0 || l.damaged_pcs > 0);
-      c.db.prepare(`INSERT INTO purchase_invoice (id, tenant_id, supplier_id, invoice_no, invoice_date, due_date, status, source, taxable_paise, tax_paise, round_off_paise, printed_total_paise, entered_by)
-                    VALUES (?,?,?,?,?,?,?, 'Manual', ?,?,?,?,?)`).run(id, c.tenantId, sup.id, b.invoice_no, b.invoice_date, addDays(b.invoice_date, sup.payment_terms_days), hasShort ? "PartReceived" : "FullyReceived", taxable, tax, round, total, c.userId);
+      c.db.prepare(`INSERT INTO purchase_invoice (id, tenant_id, supplier_id, invoice_no, invoice_date, due_date, status, source, taxable_paise, tax_paise, round_off_paise, printed_total_paise, entered_by, document_id)
+                    VALUES (?,?,?,?,?,?,?, ?, ?,?,?,?,?,?)`).run(id, c.tenantId, sup.id, b.invoice_no, b.invoice_date, addDays(b.invoice_date, sup.payment_terms_days), hasShort ? "PartReceived" : "FullyReceived", b.document_id ? "Ocr" : "Manual", taxable, tax, round, total, c.userId, b.document_id ?? null);
+      if (b.document_id) c.db.prepare("UPDATE document SET status='Verified', verified_by=?, verified_at=? WHERE id=? AND tenant_id=?").run(c.userId, nowIso(), b.document_id, c.tenantId);
       const grn = nextNumber(c, "GRN", fiscalYear(today), "GRN");
       c.db.prepare("INSERT INTO goods_receipt (id, tenant_id, grn_no, invoice_id, warehouse_id, received_by, received_at, status, vehicle_no, note) VALUES (?,?,?,?,?,?,?, 'Posted', ?,?)").run(grnId, c.tenantId, grn, id, wh, c.userId, nowIso(), b.vehicle_no ?? null, b.note ?? null);
       calc.forEach((l, i) => {
@@ -112,6 +113,30 @@ export function stockRoutes(app: FastifyInstance) {
         (SELECT MIN(s.expiry_date) FROM stock_batch s WHERE s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.expiry_date IS NOT NULL AND (SELECT COALESCE(SUM(qty_delta_pcs),0) FROM stock_movement m WHERE m.batch_id=s.id AND m.bucket='Saleable') > 0) next_expiry
         FROM product p WHERE p.tenant_id=? AND p.is_active=1 ORDER BY p.name`).all(c.tenantId) as any[];
     return rows.map((r) => ({ ...r, available_pcs: r.on_hand_pcs - r.reserved_pcs, waiting_pcs: Math.max(0, r.open_demand_pcs - r.reserved_pcs) }));
+  });
+
+  /** One product in full: where its stock sits (batch, expiry, good or damaged), what it cost, who supplies it, how it sells, and every movement. */
+  app.get("/api/products/:id/detail", async (req) => {
+    const c = ctxOf(req); if (!can(c, "stock.read") && !can(c, "order.create")) throw forbidden();
+    const { id } = req.params as { id: string }; const t = c.tenantId, today = todayIST();
+    const p = c.db.prepare("SELECT id, sku_code, name, name_ta, brand, hsn, base_uom, mrp_paise, gst_rate_bp, is_active FROM product WHERE id=? AND tenant_id=?").get(id, t) as any;
+    if (!p) throw notFound("Product not found");
+    const packs = c.db.prepare("SELECT pack_name, pcs_per_pack FROM product_pack WHERE tenant_id=? AND product_id=?").all(t, id);
+    const batches = c.db.prepare(`SELECT b.id, b.batch_no, b.expiry_date, CAST(julianday(b.expiry_date) - julianday(?) AS INTEGER) days_left,
+        COALESCE(SUM(CASE WHEN m.bucket='Saleable' THEN m.qty_delta_pcs END),0) good_pcs, COALESCE(SUM(CASE WHEN m.bucket='Damaged' THEN m.qty_delta_pcs END),0) damaged_pcs
+        FROM stock_batch b LEFT JOIN stock_movement m ON m.batch_id=b.id AND m.tenant_id=b.tenant_id WHERE b.tenant_id=? AND b.product_id=? GROUP BY b.id
+        HAVING good_pcs<>0 OR damaged_pcs<>0 ORDER BY b.expiry_date IS NULL, b.expiry_date`).all(today, t, id);
+    const buys = c.db.prepare(`SELECT i.invoice_date, i.invoice_no, s.name supplier, l.qty_pcs, l.free_pcs, l.rate_paise, l.batch_text, l.expiry_text,
+        CASE WHEN l.qty_pcs+l.free_pcs>0 THEN (l.taxable_paise + l.tax_paise) / (l.qty_pcs+l.free_pcs) END landed_paise
+        FROM purchase_invoice_line l JOIN purchase_invoice i ON i.id=l.invoice_id JOIN supplier s ON s.id=i.supplier_id WHERE l.tenant_id=? AND l.product_id=? ORDER BY i.invoice_date DESC, i.created_at DESC LIMIT 15`).all(t, id) as any[];
+    const sold = c.db.prepare(`SELECT COALESCE(SUM(l.qty_pcs+l.free_pcs),0) pcs, COALESCE(SUM(l.taxable_paise+l.tax_paise),0) paise, COUNT(DISTINCT i.retailer_id) shops
+        FROM sales_invoice_line l JOIN sales_invoice i ON i.id=l.invoice_id WHERE l.tenant_id=? AND l.product_id=? AND i.status<>'Cancelled' AND i.bill_date>?`).get(t, id, addDays(today, -30)) as any;
+    const waiting = c.db.prepare("SELECT COALESCE(SUM(l.qty_pcs-l.picked_pcs),0) n FROM sales_order_line l JOIN sales_order o ON o.id=l.order_id WHERE l.tenant_id=? AND l.product_id=? AND o.status IN ('New','Confirmed','Picking')").get(t, id) as any;
+    const moves = c.db.prepare(`SELECT event_at, movement_type, bucket, qty_delta_pcs, source_type FROM stock_movement WHERE tenant_id=? AND product_id=? ORDER BY event_at DESC, rowid DESC LIMIT 25`).all(t, id);
+    const good = (batches as any[]).reduce((a, b) => a + b.good_pcs, 0), bad = (batches as any[]).reduce((a, b) => a + b.damaged_pcs, 0);
+    const last = buys[0]; const landed = last?.landed_paise != null ? Math.round(last.landed_paise) : null;
+    return { product: p, packs, on_hand_pcs: good, damaged_pcs: bad, asked_by_shops_pcs: waiting.n, batches, purchases: buys, sold_30d: sold, last_cost_paise: last?.rate_paise ?? null, last_landed_paise: landed,
+      margin_on_mrp_pct: landed && p.mrp_paise ? Math.round(((p.mrp_paise - landed) / p.mrp_paise) * 1000) / 10 : null, movements: moves };
   });
 
   /** A count on the shelf that does not match the book. Needs a reason. */

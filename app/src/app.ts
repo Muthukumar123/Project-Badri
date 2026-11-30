@@ -22,11 +22,15 @@ import { stockRoutes } from "./routes/stock.js";
 import { orderRoutes } from "./routes/orders.js";
 import { deliveryRoutes } from "./routes/delivery.js";
 import { shopRoutes } from "./routes/shop.js";
+import { documentRoutes } from "./routes/documents.js";
 import { backupRoutes } from "./routes/backup.js";
 import { inboxRoutes } from "./routes/inbox.js";
 import { reportRoutes } from "./routes/reports.js";
 
 const isOpen = (url: string) => /^\/api\/(auth\/(login|forgot|reset)|public\/)/.test(url);
+
+/** Devices with this label belong to a start-up loader, never to a person, so the "choose your own password first" rule does not apply to them. */
+export const SETUP_DEVICE = "Setup load";
 
 export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string; dataDir?: string }
 
@@ -54,8 +58,9 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
     if (!s) return;
     const u = o.db.prepare("SELECT u.status us, t.status ts FROM app_user u JOIN tenant t ON t.id=u.tenant_id WHERE u.id=? AND u.tenant_id=?").get(s.u, s.t) as { us: string; ts: string } | undefined;
     if (!u || u.us !== "Active" || u.ts !== "Active") return;
-    const dev = o.db.prepare("SELECT status FROM device WHERE id=? AND tenant_id=? AND user_id=?").get(s.d, s.t, s.u) as { status: string } | undefined;
+    const dev = o.db.prepare("SELECT status, label FROM device WHERE id=? AND tenant_id=? AND user_id=?").get(s.d, s.t, s.u) as { status: string; label: string } | undefined;
     if (!dev || dev.status !== "Active") return;
+    if (dev.label === SETUP_DEVICE) (req as any).setupRun = true;   // a start-up loader acting for this person, not the person signing in
     const roles = (o.db.prepare("SELECT role FROM user_role WHERE tenant_id=? AND user_id=?").all(s.t, s.u) as { role: string }[]).map((r) => r.role);
     const perms = new Set((o.db.prepare(`SELECT DISTINCT permission_code c FROM role_permission WHERE tenant_id=? AND allowed=1 AND role IN (${roles.map(() => "?").join(",") || "''"})`).all(s.t, ...roles) as { c: string }[]).map((r) => r.c));
     const ctx: Ctx = { db: o.db, tenantId: s.t, userId: s.u, deviceId: s.d, roles, perms, ip: req.ip, reqId: randomUUID() };
@@ -65,7 +70,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   app.addHook("preHandler", async (req) => {
     if (req.url.startsWith("/api/") && !isOpen(req.url) && !req.url.startsWith("/api/health") && !req.ctx) throw new ApiError(401, "unauthenticated", "Please sign in");
     // A person who was given a temporary password must choose their own before doing anything else.
-    if (req.ctx && !/^\/api\/(me|auth\/change-password|auth\/logout)(\?|$)/.test(req.url) && (o.db.prepare("SELECT must_change_password m FROM app_user WHERE id=?").get(req.ctx.userId) as { m: number } | undefined)?.m) throw new ApiError(403, "must_change_password", "Please choose your own password first");
+    if (req.ctx && !(req as any).setupRun && !/^\/api\/(me|auth\/change-password|auth\/logout)(\?|$)/.test(req.url) && (o.db.prepare("SELECT must_change_password m FROM app_user WHERE id=?").get(req.ctx.userId) as { m: number } | undefined)?.m) throw new ApiError(403, "must_change_password", "Please choose your own password first");
   });
 
   app.get("/api/health", async () => ({ ok: true }));
@@ -85,6 +90,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   reportRoutes(app);
   inboxRoutes(app);
   backupRoutes(app, o);
+  documentRoutes(app, o);
 
   if (o.webRoot && existsSync(o.webRoot)) {
     await app.register(fastifyStatic, { root: o.webRoot, wildcard: false });

@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, PackageCheck, Truck, KeyRound } from "lucide-react";
+import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, PackageCheck, Truck, KeyRound } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -13,7 +13,8 @@ import { PayPage } from "./pay";
 import { Site } from "./site";
 import { Bell } from "./bell";
 import { Home } from "./home";
-import { Deliver, NewOrders, OrderScreen, Pack, Receive, Stock } from "./inventory";
+import { Purchase } from "./purchase";
+import { Deliver, NewOrders, ProductDetail, OrderScreen, Pack, Receive, Stock } from "./inventory";
 import { ShopPortal } from "./shopportal";
 import { Reports } from "./reports";
 import { Forgot } from "./forgot";
@@ -85,6 +86,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") && field },
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
     { hash: "#/approvals", icon: ClipboardCheck, label: t("approvals"), show: has("handover.approve") || has("receipt.verify") },
+    { hash: "#/purchase", icon: FileUp, label: t("purchaseTab"), show: has("stock.receive") },
     { hash: "#/stock", icon: Boxes, label: t("stock"), show: has("stock.read") },
     { hash: "#/orders", icon: ClipboardCheck, label: t("shopOrders"), show: has("order.confirm") || has("order.confirm_own") },
     { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") && !has("user.manage") },
@@ -101,10 +103,12 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "bill" && b) body = <Bill id={b} />;
   else if (a === "handover") body = <Handover />;
   else if (a === "password") body = <ChangePassword />;
+  else if (a === "purchase") body = <Purchase />;
   else if (a === "stock") body = <Stock me={me} />;
   else if (a === "receive") body = <Receive />;
   else if (a === "order" && b) body = <OrderScreen id={b} />;
   else if (a === "home") body = <Home />;
+  else if (a === "product" && b) body = <ProductDetail id={b} />;
   else if (a === "orders") body = <NewOrders />;
   else if (a === "pack") body = <Pack />;
   else if (a === "deliver") body = <Deliver />;

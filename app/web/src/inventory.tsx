@@ -31,7 +31,7 @@ export function Stock({ me }: { me: Me }) {
       {!rows && !err && <Loading />}
       {shown.map((r) => (
         <div key={r.id} className="card">
-          <div className="row"><div className="grow"><b>{pname(r, ta)}</b><div className="muted">{r.sku_code}{r.next_expiry ? ` · ⏳ ${fmtDate(r.next_expiry)}` : ""}</div></div>
+          <div className="row"><div className="grow"><b><a href={`#/product/${r.id}`} style={{ color: "inherit" }}>{pname(r, ta)}</a></b><div className="muted">{r.sku_code}{r.next_expiry ? ` · ⏳ ${fmtDate(r.next_expiry)}` : ""}</div></div>
             <div style={{ textAlign: "right" }}><div className="num" style={{ fontSize: 24, color: r.on_hand_pcs < 0 ? "var(--stop)" : undefined }}>{r.on_hand_pcs}</div><div className="muted">{cartonText(r.on_hand_pcs, r.pack_pcs, t("pcs"))}</div></div></div>
           <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 6 }}>
             <span className="pill go">{t("availableQty")} {r.available_pcs}</span>
@@ -257,6 +257,42 @@ export function NewOrders() {
         <div className="row"><div className="grow"><b>{(ta && o.retailer_name_ta) || o.retailer_name}</b><div className="muted">{o.order_no} · {o.village ?? ""}{o.channel === "RetailerLink" ? " · 🛒" : ""}</div></div></div>
         {o.lines.map((l: any) => <div key={l.id} className="row" style={{ marginTop: 6 }}><span className="grow">{pname(l, ta)}</span><span className="num">{l.qty_pcs}</span></div>)}
         <button className="btn go big block" style={{ marginTop: 10 }} onClick={() => confirm(o)}><PackageCheck size={30} aria-hidden />{t("confirmOrder")}</button></div>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one product in full
+export function ProductDetail({ id }: { id: string }) {
+  const t = useT(); const ta = useTa(); const [d, setD] = useState<any>(null); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api.get<any>(`/api/products/${id}/detail`).then(setD).catch((e) => setErr(msg(e))); }, [id]);
+  if (err) return <div className="page"><Err msg={err} /></div>;
+  if (!d) return <div className="page"><Loading /></div>;
+  const p = d.product, pk = d.packs.find((x: any) => x.pack_name === "CASE")?.pcs_per_pack as number | undefined;
+  const L = (a: string, b: string) => (ta ? a : b);
+  const kv = (k: string, v: React.ReactNode) => <div className="row" style={{ marginTop: 4 }}><span className="grow muted">{k}</span><b>{v}</b></div>;
+  const move: Record<string, [string, string]> = { GRN: ["வரவு", "Goods in"], Sale: ["விற்பனை", "Sale"], SalesReturn: ["திரும்பியது", "Returned"], Damage: ["சேதம்", "Damage"], CountAdjust: ["எண்ணிக்கை திருத்தம்", "Count fix"], Adjustment: ["திருத்தம்", "Adjustment"], Transfer: ["மாற்றம்", "Transfer"], SupplierReturn: ["சப்ளையருக்கு திருப்பம்", "Back to supplier"] };
+  return (
+    <div className="page">
+      <button className="btn ghost" onClick={() => go("#/stock")}><ArrowLeft size={18} aria-hidden /> {t("back")}</button>
+      <div className="card"><h2>{pname(p, ta)}</h2><div className="muted">{p.sku_code}{p.brand ? ` · ${p.brand}` : ""}</div>
+        {kv("HSN", p.hsn)}{kv("MRP", rupees(p.mrp_paise))}{kv("GST", `${p.gst_rate_bp / 100}%`)}{pk && kv(L("பெட்டியில்", "Pieces per case"), pk)}
+        {d.last_cost_paise != null && kv(L("கடைசி கொள்முதல் விலை (ஒரு பீஸ்)", "Last buying price (per piece)"), rupees(d.last_cost_paise))}
+        {d.last_landed_paise != null && kv(L("வரியுடன் செலவு (ஒரு பீஸ்)", "Cost with GST (per piece)"), rupees(d.last_landed_paise))}
+        {d.margin_on_mrp_pct != null && kv(L("MRP-ல் லாபம்", "Margin on MRP"), `${d.margin_on_mrp_pct}%`)}</div>
+      <div className="grid2">
+        <div className="card"><div className="muted">{t("onHand")}</div><div className="num" style={{ fontSize: 28 }}>{d.on_hand_pcs}</div><div className="muted">{cartonText(d.on_hand_pcs, pk ?? null, t("pcs"))}</div></div>
+        <div className="card"><div className="muted">{t("damagedStock")}</div><div className="num" style={{ fontSize: 28 }}>{d.damaged_pcs}</div><div className="muted">{L("கடைகள் கேட்டது", "Asked by shops")}: {d.asked_by_shops_pcs}</div></div>
+        <div className="card"><div className="muted">{L("30 நாள் விற்பனை", "Sold, 30 days")}</div><div className="num" style={{ fontSize: 28 }}>{d.sold_30d.pcs}</div><div className="muted">{rupees(d.sold_30d.paise)} · {d.sold_30d.shops} {L("கடைகள்", "shops")}</div></div>
+      </div>
+      <div className="card"><h2>{L("பேட்ச் வாரியாக", "By batch and expiry")}</h2>
+        {!d.batches.length && <div className="muted">—</div>}
+        {d.batches.map((b: any) => <div key={b.id} className="row" style={{ marginTop: 6 }}><div className="grow"><b>{b.batch_no ?? "—"}</b><div className="muted">{b.expiry_date ? `⏳ ${fmtDate(b.expiry_date)} (${b.days_left} ${L("நாள்", "days")})` : L("காலாவதி இல்லை", "No expiry")}</div></div>
+          <span className={`pill ${b.days_left != null && b.days_left < 90 ? "stop" : "go"}`}>{b.good_pcs}</span>{b.damaged_pcs !== 0 && <span className="pill wait">{b.damaged_pcs}</span>}</div>)}</div>
+      <div className="card"><h2>{L("கொள்முதல் வரலாறு", "Buying history")}</h2>
+        {!d.purchases.length && <div className="muted">—</div>}
+        {d.purchases.map((x: any, i: number) => <div key={i} className="row" style={{ marginTop: 6 }}><div className="grow"><b>{x.supplier}</b><div className="muted">{x.invoice_no} · {fmtDate(x.invoice_date)}{x.batch_text ? ` · ${x.batch_text}` : ""}</div></div><div style={{ textAlign: "right" }}><div className="num">{x.qty_pcs}{x.free_pcs ? ` +${x.free_pcs}` : ""}</div><div className="muted">{rupees(x.rate_paise)}</div></div></div>)}</div>
+      <div className="card"><h2>{L("நகர்வுகள்", "Stock movements")}</h2>
+        {d.movements.map((m: any, i: number) => <div key={i} className="row muted" style={{ marginTop: 4 }}><span className="grow">{fmtDate(m.event_at.slice(0, 10))} · {(move[m.movement_type] ?? [m.movement_type, m.movement_type])[ta ? 0 : 1]}{m.bucket === "Damaged" ? ` · ${t("damagedStock")}` : ""}</span><b className={m.qty_delta_pcs < 0 ? "" : ""}>{m.qty_delta_pcs > 0 ? "+" : ""}{m.qty_delta_pcs}</b></div>)}</div>
     </div>
   );
 }

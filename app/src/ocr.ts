@@ -1,0 +1,70 @@
+import type { Db } from "./db.js";
+
+/**
+ * Reading a supplier invoice or purchase order from a photo or PDF with Azure AI Document Intelligence (prebuilt invoice model).
+ * Switched on by DOCINT_ENDPOINT and DOCINT_KEY. The free tier (F0) reads 500 pages a month at no charge.
+ * What it reads is only ever a DRAFT: a person checks it on the review screen before any stock or money is recorded.
+ */
+export type Analyzer = (file: Buffer, mime: string) => Promise<any>;
+let analyzer: Analyzer | undefined = fromEnv();
+export const setAnalyzer = (a: Analyzer | undefined) => { analyzer = a; };
+export const ocrOn = () => !!analyzer;
+export const runAnalyzer = (file: Buffer, mime: string) => { if (!analyzer) throw new Error("OCR is not switched on"); return analyzer(file, mime); };
+
+function fromEnv(env: NodeJS.ProcessEnv = process.env): Analyzer | undefined {
+  const endpoint = env.DOCINT_ENDPOINT?.replace(/\/+$/, ""), key = env.DOCINT_KEY;
+  if (!endpoint || !key) return undefined;
+  return async (file, mime) => {
+    const body = JSON.stringify({ base64Source: file.toString("base64") });
+    const headers = { "Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json" };
+    let start = await fetch(`${endpoint}/documentintelligence/documentModels/prebuilt-invoice:analyze?api-version=2024-11-30`, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
+    if (start.status === 404) start = await fetch(`${endpoint}/formrecognizer/documentModels/prebuilt-invoice:analyze?api-version=2023-07-31`, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
+    if (start.status !== 202) throw new Error(`The reading service answered ${start.status}: ${(await start.text()).slice(0, 200)}`);
+    const where = start.headers.get("operation-location"); if (!where) throw new Error("The reading service gave no result address");
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const r = await fetch(where, { headers: { "Ocp-Apim-Subscription-Key": key }, signal: AbortSignal.timeout(20000) }); const j: any = await r.json();
+      if (j.status === "succeeded") return j.analyzeResult;
+      if (j.status === "failed") throw new Error(j.error?.message ?? "The reading service could not read this file");
+    }
+    throw new Error("The reading service took too long");
+  };
+}
+
+const val = (f: any): any => f == null ? undefined : f.valueString ?? f.valueNumber ?? f.valueDate ?? f.content ?? f.valueCurrency?.amount ?? f.valueInteger;
+const money = (f: any): number | undefined => { const n = f?.valueCurrency?.amount ?? f?.valueNumber ?? (f?.content ? Number(String(f.content).replace(/[^\d.\-]/g, "")) : undefined); return Number.isFinite(n) ? Math.round(n * 100) : undefined; };
+const words = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 1));
+
+export interface DraftLine { description: string; product_code?: string; qty?: number; unit_price_paise?: number; amount_paise?: number; product_id?: string; product_name?: string; match: "alias" | "code" | "name" | "none" }
+export interface Draft { engine: string; supplier_id?: string; supplier_name?: string; supplier_gstin?: string; invoice_no?: string; date?: string; total_paise?: number; subtotal_paise?: number; tax_paise?: number; lines: DraftLine[] }
+
+/** Turns what the reader found into a draft in our own words: which supplier, which of OUR products each line is, quantities and prices. */
+export function toDraft(db: Db, tenantId: string, result: any): Draft {
+  const doc = result?.documents?.[0]?.fields ?? {};
+  const d: Draft = { engine: "azure-document-intelligence", lines: [] };
+  d.supplier_name = val(doc.VendorName); d.supplier_gstin = (val(doc.VendorTaxId) ?? "").toString().replace(/[^A-Z0-9]/gi, "").toUpperCase() || undefined;
+  d.invoice_no = val(doc.InvoiceId)?.toString(); d.date = val(doc.InvoiceDate) ?? undefined;
+  d.total_paise = money(doc.InvoiceTotal); d.subtotal_paise = money(doc.SubTotal); d.tax_paise = money(doc.TotalTax);
+  const sups = db.prepare("SELECT id, name, gstin FROM supplier WHERE tenant_id=? AND status='Active'").all(tenantId) as any[];
+  const sup = sups.find((s) => d.supplier_gstin && s.gstin === d.supplier_gstin) ?? sups.find((s) => d.supplier_name && (s.name.toLowerCase().includes(d.supplier_name.toLowerCase().slice(0, 8)) || d.supplier_name.toLowerCase().includes(s.name.toLowerCase().slice(0, 8))));
+  if (sup) { d.supplier_id = sup.id; d.supplier_name = sup.name; }
+  const prods = (db.prepare("SELECT id, sku_code, name, hsn FROM product WHERE tenant_id=? AND is_active=1").all(tenantId) as any[]).map((p) => ({ ...p, w: words(p.name) }));
+  const aliases = db.prepare("SELECT product_id, alias_text FROM product_alias WHERE tenant_id=?").all(tenantId) as any[];
+  for (const it of doc.Items?.valueArray ?? []) {
+    const o = it.valueObject ?? {}; const desc = (val(o.Description) ?? "").toString().replace(/\s+/g, " ").trim(); if (!desc && !o.Amount) continue;
+    const code = val(o.ProductCode)?.toString();
+    const line: DraftLine = { description: desc, product_code: code, qty: typeof o.Quantity?.valueNumber === "number" ? o.Quantity.valueNumber : undefined, unit_price_paise: money(o.UnitPrice), amount_paise: money(o.Amount), match: "none" };
+    const al = aliases.find((a) => a.alias_text.toLowerCase() === desc.toLowerCase());
+    const byCode = code ? prods.find((p) => p.sku_code.toLowerCase() === code.toLowerCase()) : undefined;
+    let hit = al ? prods.find((p) => p.id === al.product_id) : undefined, how: DraftLine["match"] = al ? "alias" : "none";
+    if (!hit && byCode) { hit = byCode; how = "code"; }
+    if (!hit) {   // the product whose name shares the most words with the line, if it shares enough
+      const w = words(desc); let best: any, score = 0;
+      for (const p of prods) { let n = 0; for (const x of p.w) if (w.has(x)) n++; const s = n / Math.max(p.w.size, 1); if (s > score) { score = s; best = p; } }
+      if (best && score >= 0.6) { hit = best; how = "name"; }
+    }
+    if (hit) { line.product_id = hit.id; line.product_name = hit.name; line.match = how; }
+    d.lines.push(line);
+  }
+  return d;
+}

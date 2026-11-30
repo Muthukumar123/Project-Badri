@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { SETUP_DEVICE } from "./app.js";
 import { signSession } from "./security.js";
 import { uid, nowIso, type Db } from "./db.js";
 
@@ -40,7 +41,7 @@ export async function loadBadriStock(app: FastifyInstance, db: Db, secret: strin
   if (INVOICES.every((i) => db.prepare("SELECT 1 FROM purchase_invoice p JOIN supplier s ON s.id=p.supplier_id WHERE p.tenant_id=? AND s.name=? AND p.invoice_no=?").get(t.id, i.supplier, i.no))) return;
   const owner = db.prepare("SELECT u.id FROM app_user u JOIN user_role r ON r.tenant_id=u.tenant_id AND r.user_id=u.id AND r.role='Owner' WHERE u.tenant_id=? AND u.status='Active' ORDER BY u.rowid LIMIT 1").get(t.id) as { id: string } | undefined; if (!owner) return;
   // a one-hour session for this start-up job only, so no password is needed and none is stored
-  const dev = uid(); db.prepare("INSERT INTO device (id, tenant_id, user_id, label, platform, last_seen_at) VALUES (?,?,?,?,?,?)").run(dev, t.id, owner.id, "Stock load", "Web", nowIso());
+  const dev = uid(); db.prepare("INSERT INTO device (id, tenant_id, user_id, label, platform, last_seen_at) VALUES (?,?,?,?,?,?)").run(dev, t.id, owner.id, SETUP_DEVICE, "Web", nowIso());
   const headers = { authorization: `Bearer ${signSession({ u: owner.id, t: t.id, d: dev, exp: Date.now() + 3600e3 }, secret)}` };
   const call = async (method: "POST", url: string, payload: unknown) => { const r = await app.inject({ method, url, payload: payload as any, headers }); if (r.statusCode >= 400) throw new Error(`${url} -> ${r.statusCode} ${r.body}`); return r.json(); };
   try {
