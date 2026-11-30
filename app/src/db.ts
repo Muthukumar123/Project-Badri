@@ -26,7 +26,7 @@ export function openDb(file: string): Db {
 }
 
 /** Tables added after the first release. A database created earlier gets them on start-up; nothing existing is touched. */
-const ADDED_TABLES = ["payment_request", "contact_pref", "message_out", "shop_confirmation", "password_reset", "inbox_item"];
+const ADDED_TABLES = ["payment_request", "contact_pref", "message_out", "shop_confirmation", "password_reset", "inbox_item", "purchase_return", "purchase_return_line"];
 export function migrate(db: Db) {
   const sql = readFileSync(schemaPath(), "utf8");
   for (const t of ADDED_TABLES) {
@@ -46,8 +46,21 @@ export function migrate(db: Db) {
   // Seller address and bank details came later, for a proper tax invoice.
   for (const c of ["address TEXT NULL", "bank_name TEXT NULL", "bank_account TEXT NULL", "ifsc TEXT NULL"]) addCol("tenant", c.split(" ")[0]!, c.slice(c.indexOf(" ") + 1));
   addCol("app_user", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
+  addCol("product", "barcode", "TEXT NULL");
   addCol("retailer_access", "failed_count", "INTEGER NOT NULL DEFAULT 0");
   addCol("retailer_access", "locked_until", "TEXT NULL");
+  // Widen the series_code CHECK on number_series to include PO, SUPPAY, PRETURN
+  const ckSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='number_series'").get() as { sql: string } | undefined)?.sql ?? "";
+  if (ckSql && !ckSql.includes("SUPPAY")) {
+    db.exec(`
+      CREATE TABLE number_series_new AS SELECT * FROM number_series;
+      DROP TABLE number_series;
+    `);
+    db.exec(sql.match(/CREATE TABLE number_series \([\s\S]*?\n\);/)![0]);
+    db.exec(`INSERT INTO number_series SELECT * FROM number_series_new; DROP TABLE number_series_new;`);
+    // Re-create indexes
+    for (const ix of sql.match(/CREATE (?:UNIQUE )?INDEX \w+ ON number_series [^;]*;/g) ?? []) db.exec(ix);
+  }
   syncPermissions(db);
 }
 

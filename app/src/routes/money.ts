@@ -6,6 +6,7 @@ import { assertRetailerInScope, beatScope, inClause } from "../scope.js";
 import { clearReceipt, ensureVisit, reverseReceipt } from "../ledger.js";
 import { takeForSale, reverseSale } from "../stock.js";
 import { renderInvoice } from "../invoicePrint.js";
+import { renderReceipt } from "../receiptPrint.js";
 import { inr, notify, shopBalance, shopName, userName } from "../notify.js";
 
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
@@ -223,6 +224,15 @@ export function moneyRoutes(app: FastifyInstance) {
     for (const k of ["status", "mode", "retailer_id", "beat_id"] as const) if (q[k]) { where.push(`p.${k}=?`); args.push(q[k]); }
     return c.db.prepare(`SELECT p.id, p.receipt_no, p.business_date, p.amount_paise, p.mode, p.status, p.retailer_id, r.name retailer_name, r.name_ta retailer_name_ta, p.collected_by, u.display_name collected_by_name, p.visit_id, p.captured_at
                          FROM receipt p JOIN retailer r ON r.id=p.retailer_id JOIN app_user u ON u.id=p.collected_by WHERE ${where.join(" AND ")} ORDER BY p.captured_at DESC LIMIT ?`).all(...args, q.limit);
+  });
+
+  /** Printable receipt PDF — same pattern as the invoice print. */
+  app.get("/api/receipts/:id/print", async (req, reply) => {
+    const c = ctxOf(req); if (!can(c, "receipt.create") && !can(c, "receipt.read_all") && !can(c, "shop_portal")) throw forbidden();
+    const { id } = req.params as { id: string };
+    const html = renderReceipt(c.db, c.tenantId, id);
+    if (!html) throw notFound("Receipt not found");
+    reply.type("text/html"); return html;
   });
 
   app.post("/api/receipts/:id/verify", async (req) => {

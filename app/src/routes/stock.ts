@@ -101,6 +101,37 @@ export function stockRoutes(app: FastifyInstance) {
                          FROM goods_receipt g JOIN purchase_invoice i ON i.id=g.invoice_id JOIN supplier s ON s.id=i.supplier_id WHERE g.tenant_id=? ORDER BY g.received_at DESC LIMIT 50`).all(c.tenantId);
   });
 
+  /** Look up a product by scanning its barcode or QR code (or typing the number). */
+  app.get("/api/products/scan", async (req) => {
+    const c = ctxOf(req); if (!can(c, "stock.read") && !can(c, "order.create")) throw forbidden();
+    const q = z.object({ code: z.string().min(1).max(60) }).parse(req.query);
+    const code = q.code.trim();
+    // try barcode first, then sku_code
+    const p = (c.db.prepare("SELECT id, sku_code, barcode, name, name_ta, brand, mrp_paise, is_active FROM product WHERE tenant_id=? AND barcode=? AND is_active=1").get(c.tenantId, code)
+            ?? c.db.prepare("SELECT id, sku_code, barcode, name, name_ta, brand, mrp_paise, is_active FROM product WHERE tenant_id=? AND sku_code=? AND is_active=1").get(c.tenantId, code)) as any;
+    if (!p) throw notFound("No product found for this code");
+    // stock summary
+    const oh = c.db.prepare("SELECT COALESCE(SUM(qty_delta_pcs),0) n FROM stock_movement WHERE tenant_id=? AND product_id=? AND bucket='Saleable'").get(c.tenantId, p.id) as any;
+    const dmg = c.db.prepare("SELECT COALESCE(SUM(qty_delta_pcs),0) n FROM stock_movement WHERE tenant_id=? AND product_id=? AND bucket='Damaged'").get(c.tenantId, p.id) as any;
+    const batches = c.db.prepare(`SELECT b.batch_no, b.expiry_date, COALESCE(SUM(CASE WHEN m.bucket='Saleable' THEN m.qty_delta_pcs END),0) good_pcs
+        FROM stock_batch b LEFT JOIN stock_movement m ON m.batch_id=b.id AND m.tenant_id=b.tenant_id WHERE b.tenant_id=? AND b.product_id=? GROUP BY b.id HAVING good_pcs>0 ORDER BY b.expiry_date IS NULL, b.expiry_date`).all(c.tenantId, p.id);
+    return { ...p, on_hand_pcs: oh.n, damaged_pcs: dmg.n, batches };
+  });
+
+  /** Set or update a product's barcode. */
+  app.put("/api/products/:id/barcode", async (req) => {
+    const c = ctxOf(req); need(c, "master.write");
+    const { id } = req.params as { id: string };
+    const b = z.object({ barcode: z.string().min(1).max(40) }).parse(req.body);
+    const p = c.db.prepare("SELECT id FROM product WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
+    if (!p) throw notFound("Product not found");
+    const dup = c.db.prepare("SELECT id FROM product WHERE tenant_id=? AND barcode=? AND id!=?").get(c.tenantId, b.barcode, id) as any;
+    if (dup) throw conflict("barcode_taken", "Another product already has this barcode");
+    c.db.prepare("UPDATE product SET barcode=? WHERE id=?").run(b.barcode, id);
+    audit(c, "product.barcode_set", "product", id, null, { barcode: b.barcode });
+    return { ok: true };
+  });
+
   /** What is on the shelf, what is set aside for orders, and what shops are still waiting for. */
   app.get("/api/stock", async (req) => {
     const c = ctxOf(req); if (!can(c, "stock.read") && !can(c, "order.create")) throw forbidden();   // whoever takes orders must see what is available

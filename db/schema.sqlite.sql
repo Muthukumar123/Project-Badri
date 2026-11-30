@@ -241,7 +241,7 @@ CREATE TABLE number_series (
   prefix TEXT NOT NULL,
   next_no INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  CONSTRAINT ck_number_series_series_code CHECK (series_code IN ('RECEIPT','INVOICE','ORDER','HANDOVER','GRN','CREDITNOTE','PAYMENT','DEPOSIT')),
+  CONSTRAINT ck_number_series_series_code CHECK (series_code IN ('RECEIPT','INVOICE','ORDER','HANDOVER','GRN','CREDITNOTE','PAYMENT','DEPOSIT','PO','SUPPAY','PRETURN')),
   CONSTRAINT fk_number_series_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
   CONSTRAINT uq_number_series_tid UNIQUE (tenant_id, id),
   CONSTRAINT uq_number_series_1 UNIQUE (tenant_id, series_code, fiscal_year)
@@ -412,6 +412,7 @@ CREATE TABLE product (
   id TEXT NOT NULL PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   sku_code TEXT NOT NULL,
+  barcode TEXT NULL,
   name TEXT NOT NULL,
   name_ta TEXT NULL,
   brand TEXT NULL,
@@ -428,6 +429,7 @@ CREATE TABLE product (
   CONSTRAINT uq_product_tid UNIQUE (tenant_id, id),
   CONSTRAINT uq_product_1 UNIQUE (tenant_id, sku_code)
 );
+CREATE INDEX ix_product_2 ON product (tenant_id, barcode);
 
 -- Case/box sizes in pieces
 CREATE TABLE product_pack (
@@ -1942,6 +1944,57 @@ CREATE TABLE supplier_claim (
 CREATE INDEX ix_supplier_claim_fk_supplier_id ON supplier_claim (tenant_id, supplier_id);
 CREATE INDEX ix_supplier_claim_fk_grn_id ON supplier_claim (tenant_id, grn_id);
 CREATE INDEX ix_supplier_claim_fk_invoice_id ON supplier_claim (tenant_id, invoice_id);
+
+-- Goods sent back to a supplier. Creates a debit note and returns stock
+CREATE TABLE purchase_return (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  return_no TEXT NOT NULL,
+  supplier_id TEXT NOT NULL,
+  invoice_id TEXT NULL,
+  return_date TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  total_paise INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Draft',
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT ck_purchase_return_total_paise_range CHECK (total_paise >= 0),
+  CONSTRAINT ck_purchase_return_status CHECK (status IN ('Draft','Sent','Acknowledged','Cancelled')),
+  CONSTRAINT fk_purchase_return_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_purchase_return_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_purchase_return_supplier_id FOREIGN KEY (tenant_id, supplier_id) REFERENCES supplier (tenant_id, id),
+  CONSTRAINT fk_purchase_return_invoice_id FOREIGN KEY (tenant_id, invoice_id) REFERENCES purchase_invoice (tenant_id, id),
+  CONSTRAINT fk_purchase_return_created_by FOREIGN KEY (tenant_id, created_by) REFERENCES app_user (tenant_id, id),
+  CONSTRAINT uq_purchase_return_1 UNIQUE (tenant_id, return_no)
+);
+CREATE INDEX ix_purchase_return_fk_supplier_id ON purchase_return (tenant_id, supplier_id);
+CREATE INDEX ix_purchase_return_fk_invoice_id ON purchase_return (tenant_id, invoice_id);
+CREATE INDEX ix_purchase_return_fk_created_by ON purchase_return (tenant_id, created_by);
+
+-- Items being returned to a supplier
+CREATE TABLE purchase_return_line (
+  id TEXT NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  return_id TEXT NOT NULL,
+  line_no INTEGER NOT NULL,
+  product_id TEXT NOT NULL,
+  batch_id TEXT NULL,
+  qty_pcs INTEGER NOT NULL,
+  rate_paise INTEGER NOT NULL,
+  reason TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT ck_purchase_return_line_line_no_range CHECK (line_no > 0),
+  CONSTRAINT ck_purchase_return_line_qty_pcs_range CHECK (qty_pcs > 0),
+  CONSTRAINT ck_purchase_return_line_rate_paise_range CHECK (rate_paise >= 0),
+  CONSTRAINT fk_purchase_return_line_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (id),
+  CONSTRAINT uq_purchase_return_line_tid UNIQUE (tenant_id, id),
+  CONSTRAINT fk_purchase_return_line_return_id FOREIGN KEY (tenant_id, return_id) REFERENCES purchase_return (tenant_id, id),
+  CONSTRAINT fk_purchase_return_line_product_id FOREIGN KEY (tenant_id, product_id) REFERENCES product (tenant_id, id),
+  CONSTRAINT fk_purchase_return_line_batch_id FOREIGN KEY (tenant_id, batch_id) REFERENCES stock_batch (tenant_id, id)
+);
+CREATE INDEX ix_purchase_return_line_fk_return_id ON purchase_return_line (tenant_id, return_id);
+CREATE INDEX ix_purchase_return_line_fk_product_id ON purchase_return_line (tenant_id, product_id);
+CREATE INDEX ix_purchase_return_line_fk_batch_id ON purchase_return_line (tenant_id, batch_id);
 
 -- Who did what, when, from which phone, with before and after
 CREATE TABLE audit_event (

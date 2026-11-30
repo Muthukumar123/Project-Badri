@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, PackagePlus, PackageCheck, Truck, Plus, ClipboardList, FileCheck2 } from "lucide-react";
+import { ArrowLeft, PackagePlus, PackageCheck, Truck, Plus, ClipboardList, FileCheck2, ScanBarcode } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, rupees, toPaise, todayISO, type Me } from "./api";
 import { useT } from "./i18n";
 import { Blocked, Err, Loading, Stepper } from "./ui";
@@ -18,6 +18,7 @@ interface StockRow { id: string; sku_code: string; name: string; name_ta: string
 export function Stock({ me }: { me: Me }) {
   const t = useT(); const ta = useTa(); const [rows, setRows] = useState<StockRow[] | null>(null); const [err, setErr] = useState<string | null>(null); const [q, setQ] = useState("");
   const [count, setCount] = useState<{ id: string; qty: string; reason: string } | null>(null); const [recent, setRecent] = useState<any[]>([]);
+  const [scanCode, setScanCode] = useState(""); const [scanResult, setScanResult] = useState<any>(null); const [scanning, setScanning] = useState(false);
   const load = () => { api.get<StockRow[]>("/api/stock").then(setRows).catch((e) => setErr(msg(e))); api.get<any[]>("/api/goods-receipts").then(setRecent).catch(() => undefined); };
   useEffect(() => { load(); }, []);
   const shown = (rows ?? []).filter((r) => !q || (r.name + (r.name_ta ?? "") + r.sku_code).toLowerCase().includes(q.toLowerCase()));
@@ -28,6 +29,18 @@ export function Stock({ me }: { me: Me }) {
       {can(me, "stock.receive") && <button className="btn go big block" onClick={() => go("#/receive")}><PackagePlus size={34} aria-hidden />{t("receiveGoods")}</button>}
       {waiting.length > 0 && <div className="card"><h2>{t("toOrder")}</h2>{waiting.map((r) => <div key={r.id} className="row"><span className="grow">{pname(r, ta)}</span><span className="pill stop">{r.waiting_pcs} {t("pcs")}</span></div>)}</div>}
       <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
+      <div className="card" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <ScanBarcode size={22} />
+        <input style={{ flex: 1 }} placeholder={ta ? "பார்கோட் / SKU உள்ளிடு" : "Barcode or SKU"} value={scanCode} onChange={(e) => setScanCode(e.target.value)} onKeyDown={async (e) => { if (e.key === "Enter" && scanCode.trim()) { setScanning(true); setScanResult(null); try { setScanResult(await api.get<any>(`/api/products/scan?code=${encodeURIComponent(scanCode.trim())}`)); } catch { setScanResult({ error: true }); } finally { setScanning(false); } } }} />
+        <button className="btn go" disabled={scanning || !scanCode.trim()} onClick={async () => { setScanning(true); setScanResult(null); try { setScanResult(await api.get<any>(`/api/products/scan?code=${encodeURIComponent(scanCode.trim())}`)); } catch { setScanResult({ error: true }); } finally { setScanning(false); } }}>{scanning ? "…" : ta ? "தேடு" : "Scan"}</button>
+      </div>
+      {scanResult && !scanResult.error && <div className="card" style={{ borderLeft: "4px solid var(--go)" }}>
+        <div className="row"><div className="grow"><b>{pname(scanResult, ta)}</b><div className="muted">{scanResult.sku_code}{scanResult.barcode ? ` · ${scanResult.barcode}` : ""}</div></div>
+          <div style={{ textAlign: "right" }}><div className="num" style={{ fontSize: 22 }}>{scanResult.on_hand_pcs}</div><div className="muted">{ta ? "கையிருப்பு" : "on hand"}</div></div></div>
+        {scanResult.damaged_pcs > 0 && <span className="pill wait">{ta ? "சேதம்" : "Damaged"} {scanResult.damaged_pcs}</span>}
+        {scanResult.batches?.length > 0 && <div style={{ marginTop: 6 }}>{scanResult.batches.map((b: any, i: number) => <div key={i} className="row muted" style={{ fontSize: "0.85em" }}><span className="grow">{b.batch_no}{b.expiry_date ? ` · ⏳ ${fmtDate(b.expiry_date)}` : ""}</span><span>{b.good_pcs} pcs</span></div>)}</div>}
+      </div>}
+      {scanResult?.error && <div className="card" style={{ borderLeft: "4px solid var(--stop)" }}><div className="muted">{ta ? "பொருள் கிடைக்கவில்லை" : "Product not found"}</div></div>}
       {!rows && !err && <Loading />}
       {shown.map((r) => (
         <div key={r.id} className="card">

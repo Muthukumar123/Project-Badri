@@ -130,7 +130,7 @@ table tenant_policy noid "Owner-approved business rules (cash tolerance, posting
   pk(tenant_id, policy_key)
 
 table number_series "Gap-free numbering per tenant, series and financial year"
-  series_code enum(RECEIPT|INVOICE|ORDER|HANDOVER|GRN|CREDITNOTE|PAYMENT|DEPOSIT)
+  series_code enum(RECEIPT|INVOICE|ORDER|HANDOVER|GRN|CREDITNOTE|PAYMENT|DEPOSIT|PO|SUPPAY|PRETURN)
   fiscal_year text(7)
   prefix text(10)
   next_no bigint default=1
@@ -225,6 +225,7 @@ table bank_account "The business's own account where UPI, bank and cash deposits
 
 table product "A saleable item (SKU)"
   sku_code text(40)
+  barcode text(40) null
   name text(200)
   name_ta text(200) null
   brand text(80) null
@@ -234,6 +235,7 @@ table product "A saleable item (SKU)"
   gst_rate_bp int >=0
   is_active bool default=1
   unique(tenant_id, sku_code)
+  index(tenant_id, barcode)
 
 table product_pack "Case/box sizes in pieces"
   product_id ref(product)
@@ -898,6 +900,26 @@ table supplier_claim "Short or damaged goods claimed from a supplier"
   reason text(300)
   amount_paise money >0
   status enum(Open|Accepted|Rejected|Settled) default='Open'
+
+table purchase_return "Goods sent back to a supplier. Creates a debit note and returns stock"
+  return_no text(20)
+  supplier_id ref(supplier)
+  invoice_id ref(purchase_invoice) null
+  return_date text(10)
+  reason text(300)
+  total_paise money >=0
+  status enum(Draft|Sent|Acknowledged|Cancelled) default='Draft'
+  created_by ref(app_user)
+  unique(tenant_id, return_no)
+
+table purchase_return_line "Items being returned to a supplier"
+  return_id ref(purchase_return)
+  line_no int >0
+  product_id ref(product)
+  batch_id ref(stock_batch) null
+  qty_pcs int >0
+  rate_paise money >=0
+  reason text(200) null
 
 # ===== H. Cross-cutting ===========================================================================
 table audit_event appendonly "Who did what, when, from which phone, with before and after"

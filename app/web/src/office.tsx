@@ -69,7 +69,8 @@ export function Approvals() {
           <div className="row"><span className="grow">{t("counted")}</span><span className="num">{rupees(open.summary.counted_paise)}</span></div>
           <div className="row"><span className="grow">{t("difference")}</span><span className={`pill ${off === 0 ? "go" : "stop"}`}>{off === 0 ? t("match") : `${off < 0 ? t("short") : t("extra")} ${rupees(Math.abs(off))}`}</span></div>
           {open.reason && <div className="muted">“{open.reason}”</div>}</div>
-        <div className="card">{open.receipts.map((r: any) => <div key={r.id} className="row"><span className="grow">{r.retailer_name_ta || r.retailer_name}</span><span className="num">{rupees(r.amount_paise)}</span></div>)}</div>
+        <div className="card">{open.receipts.map((r: any) => <div key={r.id} className="row"><span className="grow">{r.retailer_name_ta || r.retailer_name}</span><span className="num">{rupees(r.amount_paise)}</span>
+          <a className="linkbtn" href={`/api/receipts/${r.id}/print`} target="_blank" rel="noreferrer" style={{ marginLeft: 6 }}>🖨</a></div>)}</div>
         {off !== 0 && <div className="seg">{([["Open", t("recoverLater")], ["WrittenOff", t("writeOff")], ["Waived", t("waive")]] as const).map(([k, l]) => <button key={k} className={sd === k ? "on" : ""} onClick={() => setSd(k)}>{l}</button>)}</div>}
         <label className="f">{t("note")}<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
         <div className="grid2"><button className="btn go big" onClick={() => decide("Approve")}><CheckCircle2 size={34} aria-hidden />{t("approve")}</button>

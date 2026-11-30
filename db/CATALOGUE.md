@@ -176,7 +176,7 @@ Gap-free numbering per tenant, series and financial year
 
 | Column | Type | Notes |
 |---|---|---|
-| series_code | RECEIPT / INVOICE / ORDER / HANDOVER / GRN / CREDITNOTE / PAYMENT / DEPOSIT |  |
+| series_code | RECEIPT / INVOICE / ORDER / HANDOVER / GRN / CREDITNOTE / PAYMENT / DEPOSIT / PO / SUPPAY / PRETURN |  |
 | fiscal_year | text(7) |  |
 | prefix | text(10) |  |
 | next_no | bigint | default 1 |
@@ -307,6 +307,7 @@ A saleable item (SKU)
 | Column | Type | Notes |
 |---|---|---|
 | sku_code | text(40) |  |
+| barcode | text(40) | optional |
 | name | text(200) |  |
 | name_ta | text(200) | optional |
 | brand | text(80) | optional |
@@ -1208,6 +1209,34 @@ Short or damaged goods claimed from a supplier
 | reason | text(300) |  |
 | amount_paise | money | >0 |
 | status | Open / Accepted / Rejected / Settled | default 'Open' |
+
+### `purchase_return`
+Goods sent back to a supplier. Creates a debit note and returns stock
+
+| Column | Type | Notes |
+|---|---|---|
+| return_no | text(20) |  |
+| supplier_id | → supplier |  |
+| invoice_id | → purchase_invoice | optional |
+| return_date | text(10) |  |
+| reason | text(300) |  |
+| total_paise | money | >=0 |
+| status | Draft / Sent / Acknowledged / Cancelled | default 'Draft' |
+| created_by | → app_user |  |
+| _unique_ | tenant_id, return_no | |
+
+### `purchase_return_line`
+Items being returned to a supplier
+
+| Column | Type | Notes |
+|---|---|---|
+| return_id | → purchase_return |  |
+| line_no | int | >0 |
+| product_id | → product |  |
+| batch_id | → stock_batch | optional |
+| qty_pcs | int | >0 |
+| rate_paise | money | >=0 |
+| reason | text(200) | optional |
 
 
 ## H. Cross-cutting

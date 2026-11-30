@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileUp, FileText, PackagePlus, Plus, Send, CheckCircle2, IndianRupee } from "lucide-react";
+import { FileUp, FileText, PackagePlus, Plus, Send, CheckCircle2, IndianRupee, RotateCcw, Eye, ArrowLeftRight } from "lucide-react";
 import { api, ApiErr, fmtDate, rupees, toPaise, typed } from "./api";
 import { useLang } from "./i18n";
 import { Err, Loading, Stepper } from "./ui";
@@ -22,6 +22,12 @@ const W = {
   supplier: { ta: "சப்ளையர்", en: "Supplier" }, item: { ta: "பொருள்", en: "Item" }, qty: { ta: "எண்ணிக்கை", en: "Quantity" }, save: { ta: "சேமி", en: "Save" }, none: { ta: "—", en: "—" },
   matched: { ta: "நம் பொருளுடன் பொருந்தியது", en: "matched to our product" }, chooseProduct: { ta: "எந்த பொருள் என்று தேர்ந்தெடுங்கள்…", en: "Choose which product this is…" }, unmatched: { ta: "பொருந்தவில்லை", en: "not matched" },
   search: { ta: "தேடு", en: "Search" }, amount: { ta: "தொகை", en: "Amount" }, mode: { ta: "எப்படி", en: "How" },
+  payments: { ta: "சப்ளையர் பணம் செலுத்தல்", en: "Supplier payments" }, ledger: { ta: "கணக்கு", en: "Ledger" },
+  returns: { ta: "திருப்பி அனுப்புதல்", en: "Purchase returns" }, newReturn: { ta: "புதிய திருப்பம்", en: "New return" },
+  reason: { ta: "காரணம்", en: "Reason" }, qty2: { ta: "எண்.", en: "Qty" }, rate: { ta: "விலை", en: "Rate" },
+  match3: { ta: "3-வழி பொருத்தம்", en: "3-way match" }, ordered: { ta: "ஆர்டர்", en: "Ordered" }, billed: { ta: "பில்", en: "Billed" }, received: { ta: "வந்தது", en: "Received" },
+  allOk: { ta: "✔ எல்லாம் பொருந்துகிறது", en: "✔ All matched" }, mismatch: { ta: "⚠ வேறுபாடு உள்ளது", en: "⚠ Mismatches found" },
+  send2: { ta: "அனுப்பு", en: "Send" }, ack: { ta: "ஒப்புக்கொள்", en: "Acknowledge" }, cancel: { ta: "ரத்து", en: "Cancel" },
 };
 type L = { ta: string; en: string };
 
@@ -36,6 +42,9 @@ export function Purchase() {
   const [draftPo, setDraftPo] = useState<{ supplier_id: string; q: string; qty: Record<string, number> } | null>(null);
   const [addTo, setAddTo] = useState<{ id: string; q: string; qty: Record<string, number> } | null>(null);
   const [payFor, setPayFor] = useState<{ id: string; amount: string; mode: string } | null>(null);
+  const [supPays, setSupPays] = useState<any[]>([]); const [ledger, setLedger] = useState<any>(null);
+  const [match, setMatch] = useState<any>(null); const [returns, setReturns] = useState<any[]>([]);
+  const [draftRet, setDraftRet] = useState<{ supplier_id: string; invoice_id: string; reason: string; lines: { product_id: string; qty_pcs: number; rate_paise: number; reason: string }[] } | null>(null);
   const pick = useRef<HTMLInputElement>(null); const cam = useRef<HTMLInputElement>(null);
   const msg = (e: unknown) => (e instanceof ApiErr ? e.message : ta ? "முடியவில்லை" : "Could not do that");
   const load = () => {
@@ -45,6 +54,8 @@ export function Purchase() {
     api.get<any[]>("/api/purchase-invoices").then(setBills).catch(() => undefined);
     api.get<any[]>("/api/products?limit=300").then(setProds).catch(() => undefined);
     api.get<any[]>("/api/suppliers").then(setSups).catch(() => undefined);
+    api.get<any[]>("/api/supplier-payments").then(setSupPays).catch(() => undefined);
+    api.get<any[]>("/api/purchase-returns").then(setReturns).catch(() => undefined);
   };
   useEffect(load, []);
   const upload = async (f: File, kind: "SupplierInvoice" | "PurchaseOrder") => {
@@ -137,6 +148,70 @@ export function Purchase() {
           {b.owed_paise > 0 && (payFor && payFor.id === b.id
             ? <PayBox p={payFor} set={setPayFor} busy={busy} onSave={pay} label={L(W.save)} />
             : <button className="btn ghost" style={{ marginTop: 6 }} onClick={() => setPayFor({ id: b.id, amount: String(Math.round(b.owed_paise / 100)), mode: "Bank" })}>{L(W.pay)}</button>)}
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="linkbtn" onClick={async () => { try { setMatch(await api.get<any>(`/api/purchase-invoices/${b.id}/match`)); } catch (e) { setErr(msg(e)); } }}><ArrowLeftRight size={16} /> {L(W.match3)}</button>
+            <button className="linkbtn" onClick={async () => { try { setLedger(await api.get<any>(`/api/suppliers/${b.supplier_id}/ledger`)); } catch (e) { setErr(msg(e)); } }}><Eye size={16} /> {L(W.ledger)}</button>
+          </div>
+        </div>)}
+      </div>
+
+      {/* 3-way match overlay */}
+      {match && <div className="card"><h2><ArrowLeftRight size={22} /> {L(W.match3)} — {match.invoice?.invoice_no}</h2>
+        <div style={{ fontWeight: 600, color: match.all_matched ? "#16a34a" : "#ea580c", marginBottom: 8 }}>{match.all_matched ? L(W.allOk) : L(W.mismatch)}</div>
+        <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>{L(W.item)}</th><th>{L(W.ordered)}</th><th>{L(W.billed)}</th><th>{L(W.received)}</th><th></th></tr></thead><tbody>
+          {match.rows?.map((r: any, i: number) => <tr key={i} style={{ background: r.fully_matched ? undefined : "#fef2f2" }}>
+            <td>{r.product_name}</td><td className="num">{r.ordered_pcs || "—"}</td><td className="num">{r.billed_pcs}</td><td className="num">{r.received_pcs || "—"}{r.damaged_pcs ? ` (${r.damaged_pcs} dmg)` : ""}{r.short_pcs ? ` (${r.short_pcs} short)` : ""}</td>
+            <td>{r.fully_matched ? "✔" : "⚠"}</td></tr>)}
+        </tbody></table></div>
+        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setMatch(null)}>Close</button>
+      </div>}
+
+      {/* Supplier ledger overlay */}
+      {ledger && <div className="card"><h2><Eye size={22} /> {L(W.ledger)} — {ledger.supplier?.name}</h2>
+        <div className="row" style={{ marginBottom: 8 }}><span className="grow muted">Balance</span><b className="num">{rupees(ledger.balance_paise)}</b></div>
+        {ledger.entries?.map((e: any, i: number) => <div key={i} className="row" style={{ marginTop: 4, fontSize: "0.9em" }}>
+          <span className="grow">{fmtDate(e.entry_date)} · {e.entry_type}{e.invoice_no ? ` · ${e.invoice_no}` : ""}{e.pay_no ? ` · ${e.pay_no}` : ""}</span>
+          <span className="num" style={{ color: e.amount_paise > 0 ? "#dc2626" : "#16a34a" }}>{rupees(Math.abs(e.amount_paise))}</span></div>)}
+        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setLedger(null)}>Close</button>
+      </div>}
+
+      {/* Supplier payments list */}
+      <details className="card"><summary><b><IndianRupee size={18} /> {L(W.payments)}</b></summary>
+        {!supPays.length && <div className="muted" style={{ marginTop: 6 }}>{L(W.none)}</div>}
+        {supPays.map((p) => <div key={p.id} className="row" style={{ marginTop: 6 }}>
+          <div className="grow"><b>{p.pay_no}</b> · {p.supplier_name}<div className="muted">{p.mode}{p.utr ? ` · ${p.utr}` : ""} · {fmtDate(String(p.paid_at).slice(0, 10))}{p.bill_nos ? ` · ${p.bill_nos}` : ""}</div></div>
+          <span className="num">{rupees(p.amount_paise)}</span>
+        </div>)}
+      </details>
+
+      {/* Purchase returns */}
+      <div className="card"><h2><RotateCcw size={22} /> {L(W.returns)}</h2>
+        {!draftRet && <button className="btn block" onClick={() => setDraftRet({ supplier_id: sups[0]?.id ?? "", invoice_id: "", reason: "", lines: [] })}><Plus size={18} /> {L(W.newReturn)}</button>}
+        {draftRet && <div>
+          <label className="f">{L(W.supplier)}<select value={draftRet.supplier_id} onChange={(e) => setDraftRet({ ...draftRet, supplier_id: e.target.value })}>{sups.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="f">{L(W.reason)}<input value={draftRet.reason} onChange={(e) => setDraftRet({ ...draftRet, reason: e.target.value })} placeholder={ta ? "திருப்பும் காரணம்" : "Return reason"} /></label>
+          {draftRet.lines.map((l, i) => <div key={i} className="row" style={{ marginTop: 6, gap: 6, flexWrap: "wrap" }}>
+            <select style={{ flex: 2 }} value={l.product_id} onChange={(e) => { const ls = [...draftRet.lines]; ls[i] = { ...l, product_id: e.target.value }; setDraftRet({ ...draftRet, lines: ls }); }}>
+              <option value="">{L(W.item)}</option>{prods.map((p) => <option key={p.id} value={p.id}>{ta && p.name_ta ? p.name_ta : p.name}</option>)}</select>
+            <input style={{ width: 60 }} inputMode="numeric" placeholder={L(W.qty2)} value={l.qty_pcs || ""} onChange={(e) => { const ls = [...draftRet.lines]; ls[i] = { ...l, qty_pcs: parseInt(e.target.value) || 0 }; setDraftRet({ ...draftRet, lines: ls }); }} />
+            <input style={{ width: 70 }} inputMode="decimal" placeholder={L(W.rate)} value={l.rate_paise ? String(l.rate_paise / 100) : ""} onChange={(e) => { const ls = [...draftRet.lines]; ls[i] = { ...l, rate_paise: toPaise(e.target.value) }; setDraftRet({ ...draftRet, lines: ls }); }} />
+          </div>)}
+          <button className="btn ghost" style={{ marginTop: 6 }} onClick={() => setDraftRet({ ...draftRet, lines: [...draftRet.lines, { product_id: "", qty_pcs: 0, rate_paise: 0, reason: "" }] })}><Plus size={16} /> {L(W.item)}</button>
+          <button className="btn go block" style={{ marginTop: 8 }} disabled={busy || !draftRet.reason || !draftRet.lines.some((l) => l.product_id && l.qty_pcs > 0)} onClick={async () => {
+            setBusy(true); setErr(null);
+            try { await api.post("/api/purchase-returns", { supplier_id: draftRet.supplier_id, invoice_id: draftRet.invoice_id || undefined, reason: draftRet.reason, lines: draftRet.lines.filter((l) => l.product_id && l.qty_pcs > 0) }); setDraftRet(null); load(); }
+            catch (e) { setErr(msg(e)); } finally { setBusy(false); }
+          }}>{L(W.save)}</button>
+        </div>}
+        {returns.map((r) => <div key={r.id} style={{ marginTop: 10, borderTop: "1px solid #E2E8F0", paddingTop: 8 }}>
+          <div className="row"><div className="grow"><b>{r.return_no}</b> · {r.supplier_name}<div className="muted">{fmtDate(r.return_date)} · {r.status} · {r.reason}</div></div>
+            <span className="num">{rupees(r.total_paise)}</span></div>
+          {r.status === "Draft" && <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="btn ghost grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Sent" }); load(); } catch (e) { setErr(msg(e)); } }}><Send size={16} /> {L(W.send2)}</button>
+            <button className="btn ghost grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Cancelled" }); load(); } catch (e) { setErr(msg(e)); } }}>{L(W.cancel)}</button></div>}
+          {r.status === "Sent" && <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="btn go grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Acknowledged" }); load(); } catch (e) { setErr(msg(e)); } }}><CheckCircle2 size={16} /> {L(W.ack)}</button>
+            <button className="btn ghost grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Cancelled" }); load(); } catch (e) { setErr(msg(e)); } }}>{L(W.cancel)}</button></div>}
         </div>)}
       </div>
     </div>

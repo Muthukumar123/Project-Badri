@@ -215,6 +215,12 @@ erDiagram
   supplier ||--o{ supplier_claim : "supplier_id"
   goods_receipt |o--o{ supplier_claim : "grn_id"
   purchase_invoice |o--o{ supplier_claim : "invoice_id"
+  supplier ||--o{ purchase_return : "supplier_id"
+  purchase_invoice |o--o{ purchase_return : "invoice_id"
+  app_user ||--o{ purchase_return : "created_by"
+  purchase_return ||--o{ purchase_return_line : "return_id"
+  product ||--o{ purchase_return_line : "product_id"
+  stock_batch |o--o{ purchase_return_line : "batch_id"
 ```
 
 ## H. Cross-cutting

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { audit, bad, can, conflict, ctxOf, forbidden, need, nextNumber, notFound, type Ctx } from "../core.js";
 import { addDays, fiscalYear, nowIso, todayIST, uid } from "../db.js";
+import { defaultWarehouse, postMovement, ensureBatch } from "../stock.js";
 import { ensureVisit } from "../ledger.js";
 import { ocrOn, runAnalyzer, toDraft, toSheetDraft } from "../ocr.js";
 import type { AppOpts } from "../app.js";
@@ -211,5 +212,111 @@ export function documentRoutes(app: FastifyInstance, o: AppOpts) {
       audit(c, "supplier.paid", "supplier_payment", id, null, { pay_no: no, amount_paise: b.amount_paise, mode: b.mode });
     })();
     reply.status(201); return { id, pay_no: no };
+  });
+
+  // ---- supplier payments list and ledger -----------------------------------------------------------
+  app.get("/api/supplier-payments", async (req) => {
+    const c = ctxOf(req); need(c, "purchase.read");
+    return c.db.prepare(`SELECT sp.id, sp.pay_no, sp.amount_paise, sp.mode, sp.utr, sp.status, sp.paid_at, s.name supplier_name,
+        (SELECT GROUP_CONCAT(pi.invoice_no, ', ') FROM supplier_payment_allocation a JOIN purchase_invoice pi ON pi.id=a.invoice_id WHERE a.payment_id=sp.id) bill_nos
+        FROM supplier_payment sp JOIN supplier s ON s.id=sp.supplier_id WHERE sp.tenant_id=? ORDER BY sp.paid_at DESC LIMIT 60`).all(c.tenantId);
+  });
+
+  /** Supplier ledger: every debit (invoice) and credit (payment) for one supplier. */
+  app.get("/api/suppliers/:id/ledger", async (req) => {
+    const c = ctxOf(req); need(c, "purchase.read");
+    const { id } = req.params as { id: string };
+    const sup = c.db.prepare("SELECT id, name, gstin, phone, payment_terms_days FROM supplier WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
+    if (!sup) throw notFound("Supplier not found");
+    const entries = c.db.prepare(`SELECT a.entry_date, a.entry_type, a.amount_paise, a.source_type, pi.invoice_no,
+        CASE WHEN a.source_type='supplier_payment' THEN sp.pay_no ELSE NULL END pay_no
+        FROM ap_entry a LEFT JOIN purchase_invoice pi ON pi.id=a.invoice_id LEFT JOIN supplier_payment sp ON sp.id=a.source_id AND a.source_type='supplier_payment'
+        WHERE a.tenant_id=? AND a.supplier_id=? ORDER BY a.posted_at DESC, a.created_at DESC LIMIT 100`).all(c.tenantId, id) as any[];
+    const balance = (c.db.prepare("SELECT COALESCE(SUM(amount_paise),0) n FROM ap_entry WHERE tenant_id=? AND supplier_id=?").get(c.tenantId, id) as any).n as number;
+    return { supplier: sup, balance_paise: balance, entries };
+  });
+
+  // ---- 3-way matching: PO ↔ supplier invoice ↔ goods receipt -------------------------------------
+  app.get("/api/purchase-invoices/:id/match", async (req) => {
+    const c = ctxOf(req); need(c, "purchase.read");
+    const { id } = req.params as { id: string };
+    const inv = c.db.prepare("SELECT i.id, i.invoice_no, i.po_id, s.name supplier FROM purchase_invoice i JOIN supplier s ON s.id=i.supplier_id WHERE i.id=? AND i.tenant_id=?").get(id, c.tenantId) as any;
+    if (!inv) throw notFound("Supplier bill not found");
+    const invLines = c.db.prepare(`SELECT l.product_id, p.name product_name, l.qty_pcs billed_pcs, l.free_pcs, l.rate_paise, l.match_status
+        FROM purchase_invoice_line l JOIN product p ON p.id=l.product_id WHERE l.invoice_id=? AND l.tenant_id=? ORDER BY l.line_no`).all(id, c.tenantId) as any[];
+    // goods receipt lines
+    const grn = c.db.prepare("SELECT id, grn_no FROM goods_receipt WHERE invoice_id=? AND tenant_id=?").get(id, c.tenantId) as any;
+    const grnLines = grn ? c.db.prepare(`SELECT g.product_id, p.name product_name, g.accepted_pcs, g.damaged_pcs, g.short_pcs, g.free_pcs
+        FROM goods_receipt_line g JOIN product p ON p.id=g.product_id WHERE g.grn_id=? AND g.tenant_id=? ORDER BY g.product_id`).all(grn.id, c.tenantId) as any[] : [];
+    // PO lines if linked
+    const poLines = inv.po_id ? c.db.prepare(`SELECT l.product_id, p.name product_name, l.qty_pcs ordered_pcs, l.rate_paise
+        FROM purchase_order_line l JOIN product p ON p.id=l.product_id WHERE l.po_id=? AND l.tenant_id=? ORDER BY l.line_no`).all(inv.po_id, c.tenantId) as any[] : [];
+    // build match rows
+    const products = new Map<string, any>();
+    for (const l of invLines) products.set(l.product_id, { product_id: l.product_id, product_name: l.product_name, billed_pcs: l.billed_pcs, billed_free: l.free_pcs, billed_rate: l.rate_paise, match_status: l.match_status, ordered_pcs: 0, ordered_rate: 0, received_pcs: 0, damaged_pcs: 0, short_pcs: 0 });
+    for (const l of poLines) { const r = products.get(l.product_id); if (r) { r.ordered_pcs = l.ordered_pcs; r.ordered_rate = l.rate_paise; } else products.set(l.product_id, { product_id: l.product_id, product_name: l.product_name, billed_pcs: 0, billed_free: 0, billed_rate: 0, match_status: "Missing", ordered_pcs: l.ordered_pcs, ordered_rate: l.rate_paise, received_pcs: 0, damaged_pcs: 0, short_pcs: 0 }); }
+    for (const l of grnLines) { const r = products.get(l.product_id); if (r) { r.received_pcs = l.accepted_pcs; r.damaged_pcs = l.damaged_pcs; r.short_pcs = l.short_pcs; } }
+    // compute match
+    const rows = [...products.values()].map((r) => {
+      const qty_match = r.ordered_pcs === 0 || r.billed_pcs === r.ordered_pcs;
+      const rate_match = r.ordered_rate === 0 || r.billed_rate === r.ordered_rate;
+      const receipt_match = r.received_pcs >= r.billed_pcs + r.billed_free;
+      return { ...r, qty_match, rate_match, receipt_match, fully_matched: qty_match && rate_match && receipt_match };
+    });
+    const all_matched = rows.every((r) => r.fully_matched);
+    return { invoice: inv, grn_no: grn?.grn_no ?? null, has_po: !!inv.po_id, rows, all_matched };
+  });
+
+  // ---- purchase returns ----------------------------------------------------------------------------
+  app.post("/api/purchase-returns", async (req, reply) => {
+    const c = ctxOf(req); need(c, "stock.receive");
+    const b = z.object({ supplier_id: z.string(), invoice_id: z.string().optional(), reason: z.string().min(3).max(300),
+      lines: z.array(z.object({ product_id: z.string(), qty_pcs: z.number().int().min(1).max(1_000_000), rate_paise: z.number().int().min(0), batch_id: z.string().optional(), reason: z.string().max(200).optional() })).min(1).max(100) }).parse(req.body);
+    if (!c.db.prepare("SELECT 1 FROM supplier WHERE id=? AND tenant_id=? AND status='Active'").get(b.supplier_id, c.tenantId)) throw notFound("Supplier not found");
+    if (b.invoice_id && !c.db.prepare("SELECT 1 FROM purchase_invoice WHERE id=? AND tenant_id=?").get(b.invoice_id, c.tenantId)) throw notFound("Supplier bill not found");
+    const id = uid(); let no = ""; let total = 0;
+    // Validate products and compute total before inserting anything
+    const validated = b.lines.map((l, i) => {
+      const p = c.db.prepare("SELECT id, gst_rate_bp, is_active FROM product WHERE id=? AND tenant_id=?").get(l.product_id, c.tenantId) as any;
+      if (!p || !p.is_active) throw bad("bad_product", `Line ${i + 1}: product not found or inactive`);
+      const lineTotal = l.rate_paise * l.qty_pcs + Math.round((l.rate_paise * l.qty_pcs * p.gst_rate_bp) / 10000);
+      total += lineTotal;
+      return { ...l, lineTotal };
+    });
+    c.db.transaction(() => {
+      no = nextNumber(c, "PRETURN", fiscalYear(todayIST()), "PR");
+      // Parent row first (lines FK to it)
+      c.db.prepare("INSERT INTO purchase_return (id, tenant_id, return_no, supplier_id, invoice_id, return_date, reason, total_paise, status, created_by) VALUES (?,?,?,?,?,?,?,?, 'Draft', ?)").run(id, c.tenantId, no, b.supplier_id, b.invoice_id ?? null, todayIST(), b.reason, total, c.userId);
+      for (const [i, l] of validated.entries()) {
+        c.db.prepare("INSERT INTO purchase_return_line (id, tenant_id, return_id, line_no, product_id, batch_id, qty_pcs, rate_paise, reason) VALUES (?,?,?,?,?,?,?,?,?)").run(uid(), c.tenantId, id, i + 1, l.product_id, l.batch_id ?? null, l.qty_pcs, l.rate_paise, l.reason ?? null);
+        // remove stock
+        const wh = defaultWarehouse(c);
+        const batch = l.batch_id ?? ensureBatch(c, l.product_id);
+        postMovement(c, { warehouseId: wh, productId: l.product_id, batchId: batch, bucket: "Saleable", type: "SupplierReturn", qty: -l.qty_pcs, sourceType: "purchase_return", sourceId: id, key: `preturn:${id}:${i}` });
+      }
+      // create debit AP entry (reduces what we owe)
+      c.db.prepare("INSERT INTO ap_entry (id, tenant_id, supplier_id, invoice_id, entry_date, entry_type, amount_paise, source_type, source_id, posting_key, posted_by, posted_at) VALUES (?,?,?,?,?, 'DebitNote', ?, 'purchase_return', ?, ?, ?, ?)").run(uid(), c.tenantId, b.supplier_id, b.invoice_id ?? null, todayIST(), -total, id, `preturn:${id}`, c.userId, nowIso());
+      audit(c, "purchase_return.created", "purchase_return", id, null, { return_no: no, supplier_id: b.supplier_id, lines: b.lines.length, total_paise: total });
+    })();
+    reply.status(201); return { id, return_no: no, total_paise: total };
+  });
+
+  app.get("/api/purchase-returns", async (req) => {
+    const c = ctxOf(req); need(c, "purchase.read");
+    return c.db.prepare(`SELECT pr.id, pr.return_no, pr.return_date, pr.reason, pr.total_paise, pr.status, s.name supplier_name
+        FROM purchase_return pr JOIN supplier s ON s.id=pr.supplier_id WHERE pr.tenant_id=? ORDER BY pr.created_at DESC LIMIT 40`).all(c.tenantId);
+  });
+
+  app.post("/api/purchase-returns/:id/status", async (req) => {
+    const c = ctxOf(req); need(c, "stock.receive");
+    const { id } = req.params as { id: string };
+    const b = z.object({ status: z.enum(["Sent", "Acknowledged", "Cancelled"]) }).parse(req.body);
+    const pr = c.db.prepare("SELECT status FROM purchase_return WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
+    if (!pr) throw notFound("Purchase return not found");
+    const allowed: Record<string, string[]> = { Draft: ["Sent", "Cancelled"], Sent: ["Acknowledged", "Cancelled"] };
+    if (!allowed[pr.status]?.includes(b.status)) throw conflict("bad_state", `A ${pr.status} return cannot become ${b.status}`);
+    c.db.prepare("UPDATE purchase_return SET status=? WHERE id=?").run(b.status, id);
+    audit(c, "purchase_return.status", "purchase_return", id, { status: pr.status }, { status: b.status });
+    return { status: b.status };
   });
 }
