@@ -39,4 +39,19 @@ export async function login(app: FastifyInstance, userId: string, password: stri
   };
 }
 
+/** Lets a business bill goods the book does not show yet — the loaded-truck case. */
+export function allowBillingWithoutStock(db: Db, tenantId: string) {
+  db.prepare("INSERT INTO tenant_policy (tenant_id, policy_key, policy_value) VALUES (?, 'stock_block_negative', '0') ON CONFLICT(tenant_id, policy_key) DO UPDATE SET policy_value='0'").run(tenantId);
+}
+
+/**
+ * Provisions a business for a test and lets it bill with an empty godown. Billing without stock is blocked in a real
+ * business now; these older tests exercise collections, messages and payments, and were written before stock existed,
+ * so they keep the loaded-truck behaviour. `provisionTenant` from src is used directly where the block itself is tested.
+ */
+export function provisionTestTenant(db: Db, o: Parameters<typeof provisionTenant>[1]) {
+  const out = provisionTenant(db, o);
+  allowBillingWithoutStock(db, out.tenantId);
+  return out;
+}
 export { provisionTenant };

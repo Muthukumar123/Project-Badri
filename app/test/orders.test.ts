@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { login } from "./helpers.js";
+import { login, allowBillingWithoutStock } from "./helpers.js";
 import { world, stockOf } from "./stock.test.js";
 
 const R = (n: number) => n * 100;
@@ -59,8 +59,8 @@ test("distributor flow: partial stock, oldest order first, pending fills on the 
   assert.equal((await stockOf(owner, choc)).on_hand_pcs, 40);
 });
 
-test("direct billing also takes stock, earliest expiry first, and shows negative stock instead of blocking the truck", async () => {
-  const { owner, store, sales, beat, choc, nestle } = await world();
+test("direct billing takes stock earliest expiry first, and billing more than the book shows is refused unless the trader allows it", async () => {
+  const { owner, store, sales, beat, choc, nestle, db } = await world();
   const shop = (await owner.post("/api/retailers", { code: "A", name: "Shop A", beat_id: beat })).body.id;
   await store.post("/api/goods-receipts", { supplier_id: nestle, invoice_no: "X1", invoice_date: "2026-11-20", lines: [{ product_id: choc, billed_pcs: 10, rate_paise: R(10), batch_no: "NEW", expiry_date: "2027-09-01" }] });
   await store.post("/api/goods-receipts", { supplier_id: nestle, invoice_no: "X2", invoice_date: "2026-11-21", lines: [{ product_id: choc, billed_pcs: 10, rate_paise: R(10), batch_no: "OLD", expiry_date: "2027-01-01" }] });
@@ -68,8 +68,28 @@ test("direct billing also takes stock, earliest expiry first, and shows negative
   assert.equal(b.status, 201);
   assert.equal((await stockOf(owner, choc)).next_expiry, "2027-09-01", "the OLD batch is used up first, so the NEW one is what remains");
   assert.equal((await stockOf(owner, choc)).on_hand_pcs, 8);
-  await sales.post("/api/invoices", { retailer_id: shop, lines: [{ product_id: choc, qty_pcs: 10, rate_paise: R(12) }] });
+  // the book shows 8 left, so a bill for 10 is refused: the books can never say less than nothing
+  const over = await sales.post("/api/invoices", { retailer_id: shop, lines: [{ product_id: choc, qty_pcs: 10, rate_paise: R(12) }] });
+  assert.equal(over.status, 409); assert.equal(over.body.error, "no_stock");
+  assert.equal((await stockOf(owner, choc)).on_hand_pcs, 8, "nothing left the godown");
+  // a trader whose truck is already loaded can turn the block off, and then the book goes short until a count fixes it
+  allowBillingWithoutStock(db, (db.prepare("SELECT id FROM tenant LIMIT 1").get() as any).id);
+  assert.equal((await sales.post("/api/invoices", { retailer_id: shop, lines: [{ product_id: choc, qty_pcs: 10, rate_paise: R(12) }] })).status, 201);
   assert.equal((await stockOf(owner, choc)).on_hand_pcs, -2, "book stock is short by 2; a count or the next goods receipt fixes it");
+});
+
+test("goods past their expiry date are never picked for a sale", async () => {
+  const { owner, store, sales, nestle, choc, beat, db } = await world();
+  const shop = (await owner.post("/api/retailers", { code: "E", name: "Shop E", beat_id: beat })).body.id as string;
+  await store.post("/api/goods-receipts", { supplier_id: nestle, invoice_no: "NE/EXP", invoice_date: "2026-11-01", lines: [{ product_id: choc, billed_pcs: 20, rate_paise: R(10), batch_no: "OLD", expiry_date: "2026-11-20" }] });
+  const b = await sales.post("/api/invoices", { retailer_id: shop, lines: [{ product_id: choc, qty_pcs: 5, rate_paise: R(12) }] });
+  assert.equal(b.status, 409); assert.match(String(b.body.message), /expiry/i);
+  assert.equal((await stockOf(owner, choc)).on_hand_pcs, 20, "the expired batch is still on the shelf, waiting to be written off");
+  // fresh stock arrives: the sale goes through, and only the fresh batch moves
+  await store.post("/api/goods-receipts", { supplier_id: nestle, invoice_no: "NE/FRESH", invoice_date: "2026-11-28", lines: [{ product_id: choc, billed_pcs: 10, rate_paise: R(10), batch_no: "NEW", expiry_date: "2027-12-01" }] });
+  assert.equal((await sales.post("/api/invoices", { retailer_id: shop, lines: [{ product_id: choc, qty_pcs: 5, rate_paise: R(12) }] })).status, 201);
+  const left = db.prepare("SELECT s.batch_no, COALESCE(SUM(m.qty_delta_pcs),0) n FROM stock_movement m JOIN stock_batch s ON s.id=m.batch_id WHERE m.bucket='Saleable' GROUP BY s.batch_no").all() as any[];
+  assert.equal(left.find((x) => x.batch_no === "OLD").n, 20); assert.equal(left.find((x) => x.batch_no === "NEW").n, 5);
 });
 
 test("end to end: supplier bill -> godown -> shop order -> pack and bill -> delivery with shorts -> credit approved -> cash collected -> handover", async () => {

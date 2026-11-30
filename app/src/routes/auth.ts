@@ -81,6 +81,14 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
 
   app.get("/api/me", async (req) => { const c = ctxOf(req); return profile(db, c.tenantId, c.userId); });
 
+  /** Each person can turn the big, plain screens on or off for themselves, and pick the language the app opens in. */
+  app.put("/api/me/display", async (req) => {
+    const c = ctxOf(req);
+    const b = z.object({ ui_mode: z.enum(["Simple", "Standard"]).optional(), preferred_language: z.enum(["ta", "en"]).optional() }).parse(req.body);
+    db.prepare("UPDATE app_user SET ui_mode=COALESCE(?, ui_mode), preferred_language=COALESCE(?, preferred_language) WHERE id=? AND tenant_id=?").run(b.ui_mode ?? null, b.preferred_language ?? null, c.userId, c.tenantId);
+    return profile(db, c.tenantId, c.userId);
+  });
+
   app.post("/api/auth/change-password", async (req) => {
     const c = ctxOf(req);
     const b = z.object({ old_password: z.string().max(64), new_password: z.string().max(64) }).parse(req.body);
@@ -105,7 +113,7 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     const c = ctxOf(req); need(c, "user.manage");
     const b = z.object({ user_id: loginId.optional(), phone, display_name: z.string().min(1).max(100), display_name_ta: z.string().max(100).optional(), roles: z.array(z.enum(ROLES)).min(1), ui_mode: z.enum(["Simple", "Standard"]).optional(), email: z.string().trim().toLowerCase().email().max(200).optional() }).parse(req.body);
     if (b.roles.includes("Owner") && !c.roles.includes("Owner")) throw new ApiError(403, "forbidden", "Only an owner can add an owner");
-    const mode = b.ui_mode ?? (b.roles.every((r) => ["Delivery", "Packer"].includes(r)) ? "Simple" : "Standard");
+    const mode = b.ui_mode ?? (b.roles.every((r) => ["Delivery", "Packer", "Salesman"].includes(r)) ? "Simple" : "Standard");   // field staff get the big, plain screens
     const pw = randomPassword(mode === "Simple");
     const id = uid();
     const lid = b.user_id ?? b.phone;

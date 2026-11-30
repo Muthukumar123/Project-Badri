@@ -10,7 +10,7 @@ import { inr, notify, shopBalance, shopName, userName } from "../notify.js";
 
 const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
 
-export interface InvoiceInput { retailer_id: string; bill_date?: string; lines: { product_id: string; qty_pcs: number; free_pcs: number; rate_paise: number; discount_paise: number }[]; order_id?: string }
+export interface InvoiceInput { retailer_id: string; bill_date?: string; lines: { product_id: string; qty_pcs: number; free_pcs: number; rate_paise: number; discount_paise: number }[]; order_id?: string; credit_override_reason?: string }
 /**
  * Makes one bill: its lines, the amount the shop now owes, and the stock that leaves the godown (earliest expiry first).
  * Used by the billing screen and by packing an order. `skipScope` is for the packer, who is not on a beat.
@@ -58,6 +58,11 @@ function issueInvoiceInner(c: Ctx, b: InvoiceInput, opts: { skipScope?: boolean;
     const bal = (c.db.prepare("SELECT balance_paise b FROM v_retailer_balance WHERE tenant_id=? AND retailer_id=?").get(c.tenantId, r.id) as any).b as number;
     audit(c, "invoice.created", "sales_invoice", id, null, { bill_no: billNo, total_paise: total, retailer_id: r.id });
     const warn = full.credit_limit_paise > 0 && bal > full.credit_limit_paise ? { credit_limit_paise: full.credit_limit_paise, balance_after_paise: bal } : undefined;
+    if (warn && policy(c, "credit_limit_blocks", "1") === "1" && !b.credit_override_reason) {
+      // the bill is rolled back by the caller's transaction: nothing is billed and no stock leaves until someone with the right says so
+      throw new ApiError(409, "credit_limit", `${r.name} would owe ${inr(bal)}, over the limit of ${inr(full.credit_limit_paise)}. The owner or accounts can allow it with a reason`);
+    }
+    if (warn && b.credit_override_reason) audit(c, "invoice.credit_override", "sales_invoice", id, null, { balance_after_paise: bal, limit_paise: full.credit_limit_paise }, b.credit_override_reason);
     if (warn) notify(c.db, c.tenantId, "credit_limit", id, { shop: shopName(c.db, c.tenantId, r.id), balance: inr(bal), limit: inr(full.credit_limit_paise), bill_no: billNo }, { owners: true });
 
     return { id, bill_no: billNo, total_paise: total, taxable_paise: taxable, tax_paise: tax, round_off_paise: round, visit_id: visitId, balance_after_paise: bal, credit_warning: warn };
@@ -105,7 +110,8 @@ export function moneyRoutes(app: FastifyInstance) {
   const lineIn = z.object({ product_id: z.string(), qty_pcs: z.number().int().min(1).max(100000), free_pcs: z.number().int().min(0).default(0), rate_paise: z.number().int().min(0), discount_paise: z.number().int().min(0).default(0) });
   app.post("/api/invoices", async (req, reply) => {
     const c = ctxOf(req); need(c, "invoice.create");
-    const b = z.object({ retailer_id: z.string(), bill_date: date.optional(), lines: z.array(lineIn).min(1).max(100), order_id: z.string().optional() }).parse(req.body);
+    const b = z.object({ retailer_id: z.string(), bill_date: date.optional(), lines: z.array(lineIn).min(1).max(100), order_id: z.string().optional(), credit_override_reason: z.string().min(3).max(200).optional() }).parse(req.body);
+    if (b.credit_override_reason) need(c, "retailer.credit_limit");   // only the owner may let a shop go over its limit
     const out = withIdempotency(c, req.headers["idempotency-key"] as string | undefined, b, () => ({ status: 201, body: issueInvoice(c, b) }));
     if (!out.replay && out.status === 201) { const x = out.body as any; notify(c.db, c.tenantId, "bill_created", x.id, { shop: shopName(c.db, c.tenantId, b.retailer_id), bill_no: x.bill_no, date: b.bill_date ?? todayIST(), total: inr(x.total_paise), balance: inr(x.balance_after_paise) }, { retailerId: b.retailer_id }); }
     reply.status(out.status); return out.body;

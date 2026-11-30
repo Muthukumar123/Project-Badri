@@ -142,7 +142,8 @@ export function orderRoutes(app: FastifyInstance) {
   /** Packing makes the bill. Stock leaves, the shop owes, and what could not be packed stays on the order for the next delivery. */
   app.post("/api/orders/:id/pack", async (req, reply) => {
     const c = ctxOf(req); need(c, "order.pick"); const { id } = req.params as { id: string };
-    const b = z.object({ lines: z.array(z.object({ line_id: z.string(), qty_pcs: z.number().int().min(1) })).optional() }).parse(req.body ?? {});
+    const b = z.object({ lines: z.array(z.object({ line_id: z.string(), qty_pcs: z.number().int().min(1) })).optional(), credit_override_reason: z.string().min(3).max(200).optional() }).parse(req.body ?? {});
+    if (b.credit_override_reason) need(c, "retailer.credit_limit");   // packing a shop that is over its limit needs the owner's word
     const o = orderView(c, id);
     if (!["Confirmed", "Picking"].includes(o.status)) throw conflict("bad_state", `Order is ${o.status}`);
     const want = new Map<string, number>(b.lines ? b.lines.map((l) => [l.line_id, l.qty_pcs]) : o.lines.filter((l: any) => l.reserved_pcs > 0).map((l: any) => [l.id, l.reserved_pcs]));
@@ -152,7 +153,7 @@ export function orderRoutes(app: FastifyInstance) {
     const taker = (c.db.prepare("SELECT taken_by FROM sales_order WHERE id=?").get(id) as any).taken_by as string;
     const salesman = (c.db.prepare("SELECT 1 FROM user_role WHERE tenant_id=? AND user_id=? AND role='Salesman'").get(c.tenantId, taker)) ? taker : null;
     const res = c.db.transaction(() => {
-      const inv = issueInvoice(c, { retailer_id: o.retailer_id, order_id: id, lines: pack.map(({ l, q }: any) => ({ product_id: l.product_id, qty_pcs: q, free_pcs: 0, rate_paise: l.rate_paise, discount_paise: 0 })) }, { skipScope: true, salesmanId: salesman });
+      const inv = issueInvoice(c, { retailer_id: o.retailer_id, order_id: id, credit_override_reason: b.credit_override_reason, lines: pack.map(({ l, q }: any) => ({ product_id: l.product_id, qty_pcs: q, free_pcs: 0, rate_paise: l.rate_paise, discount_paise: 0 })) }, { skipScope: true, salesmanId: salesman });
       for (const { l, q } of pack) {
         c.db.prepare("UPDATE sales_order_line SET picked_pcs = picked_pcs + ? WHERE id=?").run(q, l.id);
         const rv = c.db.prepare("SELECT id, qty_pcs FROM stock_reservation WHERE order_line_id=? AND status='Active'").get(l.id) as any;

@@ -80,3 +80,24 @@ export function initial(name: string) { return (name.trim()[0] ?? "?").toUpperCa
 export function speak(text: string) {
   try { const u = new SpeechSynthesisUtterance(text); u.lang = "ta-IN"; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { /* no speech support */ }
 }
+
+/**
+ * Shown when a bill is refused. Says what is wrong in one plain line, and — only for someone who may allow it —
+ * gives a box to write why. Everyone else is told who to ask.
+ */
+export function Blocked({ code, message, canAllow, onAllow, busy }: { code: string; message: string; canAllow: boolean; onAllow?: (reason: string) => void; busy?: boolean }) {
+  const [lang] = useLang(); const ta = lang === "ta"; const [why, setWhy] = useState("");
+  const head = code === "credit_limit" ? (ta ? "இந்த கடை கடன் வரம்பை தாண்டிவிடும்" : "This shop would go over its credit limit")
+    : code === "no_stock" ? (ta ? "இந்த பொருள் கையிருப்பில் இல்லை" : "There is not enough of this item") : (ta ? "இதை இப்போது செய்ய முடியாது" : "This cannot be done yet");
+  return (
+    <div className="card blocked" role="alert">
+      <div className="row top"><span className="blockicon" aria-hidden>!</span><div className="grow"><b style={{ fontSize: 19 }}>{head}</b><div style={{ marginTop: 4 }}>{message}</div></div></div>
+      {code === "credit_limit" && (canAllow && onAllow
+        ? <div style={{ marginTop: 10 }}>
+            <label className="f">{ta ? "ஏன் அனுமதிக்கிறீர்கள்?" : "Why are you allowing it?"}<input value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+            <button className="btn wait block" style={{ marginTop: 8 }} disabled={busy || why.trim().length < 3} onClick={() => onAllow(why.trim())}>{ta ? "அனுமதித்து பில் போடு" : "Allow it and bill"}</button>
+          </div>
+        : <div className="muted" style={{ marginTop: 8 }}>{ta ? "உரிமையாளரிடம் கேளுங்கள்." : "Ask the owner to allow it."}</div>)}
+    </div>
+  );
+}

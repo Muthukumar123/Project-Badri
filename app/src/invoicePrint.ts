@@ -11,9 +11,9 @@ const pct = (bp: number) => `${(bp / 100).toFixed(bp % 100 ? 1 : 0)}%`;
  * Returns null when the bill is not found for this business (and, for a shop, not that shop's).
  */
 export function renderInvoice(db: Db, tenantId: string, invoiceId: string, onlyRetailerId?: string): string | null {
-  const inv = db.prepare(`SELECT i.*, r.name rname, r.name_ta rname_ta, r.address raddr, r.village rvillage, r.gstin rgstin, r.phone rphone FROM sales_invoice i JOIN retailer r ON r.id=i.retailer_id WHERE i.id=? AND i.tenant_id=?`).get(invoiceId, tenantId) as any;
+  const inv = db.prepare(`SELECT i.*, r.name rname, r.name_ta rname_ta, r.address raddr, r.village rvillage, r.gstin rgstin, r.phone rphone, r.village rstate FROM sales_invoice i JOIN retailer r ON r.id=i.retailer_id WHERE i.id=? AND i.tenant_id=?`).get(invoiceId, tenantId) as any;
   if (!inv || (onlyRetailerId && inv.retailer_id !== onlyRetailerId)) return null;
-  const t = db.prepare("SELECT name, legal_name, gstin, district FROM tenant WHERE id=?").get(tenantId) as any;
+  const t = db.prepare("SELECT name, legal_name, gstin, district, address, bank_name, bank_account, ifsc, state_code FROM tenant WHERE id=?").get(tenantId) as any;
   const lines = db.prepare(`SELECT l.*, p.name pname, p.name_ta pname_ta, p.hsn FROM sales_invoice_line l JOIN product p ON p.id=l.product_id WHERE l.invoice_id=? AND l.tenant_id=? ORDER BY l.line_no`).all(invoiceId, tenantId) as any[];
   const byRate = new Map<number, { taxable: number; tax: number }>();
   for (const l of lines) { const x = byRate.get(l.gst_rate_bp) ?? { taxable: 0, tax: 0 }; x.taxable += l.taxable_paise; x.tax += l.tax_paise; byRate.set(l.gst_rate_bp, x); }
@@ -32,12 +32,14 @@ export function renderInvoice(db: Db, tenantId: string, invoiceId: string, onlyR
 </style></head><body>
 <div class="bar"><button onclick="window.print()">🖨 Print / PDF · அச்சிடு</button></div>
 <div class="page">
- <div class="row"><div><h1>${esc(t.legal_name || t.name)}</h1><div>${esc(t.district ?? "")}</div>${t.gstin ? `<div>GSTIN: ${esc(t.gstin)}</div>` : ""}</div>
+ <div class="row"><div><h1>${esc(t.legal_name || t.name)}</h1>${t.address ? `<div>${esc(t.address)}</div>` : ""}<div>${esc(t.district ?? "")}</div>${t.gstin ? `<div>GSTIN: ${esc(t.gstin)}</div>` : ""}</div>
   <div style="text-align:right"><h1>TAX INVOICE · வரி பில்</h1><div>No / எண்: <b>${esc(inv.bill_no)}</b></div><div>Date / தேதி: ${dmy(inv.bill_date)}</div><div>Due / கெடு: ${dmy(inv.due_date)}</div>${cancelled ? '<div class="stamp">CANCELLED</div>' : ""}</div></div>
  <div style="margin-top:12px"><b>Bill to / பெறுபவர்</b><br>${esc(inv.rname)}${inv.rname_ta ? ` · ${esc(inv.rname_ta)}` : ""}<br>${esc([inv.raddr, inv.rvillage].filter(Boolean).join(", "))}${inv.rgstin ? `<br>GSTIN: ${esc(inv.rgstin)}` : ""}${inv.rphone ? `<br>📞 ${esc(inv.rphone)}` : ""}</div>
  <table><thead><tr><th>#</th><th>Item / பொருள்</th><th class=n>Qty</th><th class=n>Rate ₹</th><th class=n>Disc ₹</th><th class=n>Taxable ₹</th><th class=n>GST</th><th class=n>Amount ₹</th></tr></thead><tbody>${rows}</tbody></table>
  <div class="row"><table style="width:55%"><thead><tr><th>GST</th><th class=n>Taxable</th><th class=n>CGST</th><th class=n>SGST</th></tr></thead><tbody>${taxRows}</tbody></table>
   <table style="width:40%"><tbody><tr><td>Taxable / வரிக்கு முன்</td><td class=n>${inr(inv.taxable_paise)}</td></tr><tr><td>GST / வரி</td><td class=n>${inr(inv.tax_paise)}</td></tr><tr><td>Round off</td><td class=n>${inr(inv.round_off_paise)}</td></tr><tr class="tot"><td>Total / மொத்தம்</td><td class=n>${inr(inv.total_paise)}</td></tr></tbody></table></div>
+ ${t.bank_name ? `<p><small><b>Bank</b>: ${esc(t.bank_name)}${t.bank_account ? ` · A/C ${esc(t.bank_account)}` : ""}${t.ifsc ? ` · IFSC ${esc(t.ifsc)}` : ""}</small></p>` : ""}
+ <p><small>Place of supply / வழங்கல் இடம்: ${esc(inv.rstate ?? t.district ?? "")} (State code ${esc(t.state_code ?? "33")})</small></p>
  <p><small>Goods once delivered are accepted as received unless reported on the same day. This is a computer-generated bill. · இது கணினி மூலம் உருவாக்கப்பட்ட பில்.</small></p>
 </div></body></html>`;
 }

@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, PackageCheck, Truck, KeyRound } from "lucide-react";
+import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, PackageCheck, Type, Truck, KeyRound } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -101,7 +101,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   let body;
   if (a === "shop" && b) body = <Shop me={me} id={b} />;
   else if (a === "collect" && b) body = <Collect id={b} />;
-  else if (a === "bill" && b) body = <Bill id={b} />;
+  else if (a === "bill" && b) body = <Bill id={b} me={me} />;
   else if (a === "handover") body = <Handover meId={me.user.id} />;
   else if (a === "password") body = <ChangePassword />;
   else if (a === "purchase") body = <Purchase />;
@@ -111,7 +111,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "home") body = <Home />;
   else if (a === "product" && b) body = <ProductDetail id={b} />;
   else if (a === "orders") body = <NewOrders />;
-  else if (a === "pack") body = <Pack />;
+  else if (a === "pack") body = <Pack me={me} />;
   else if (a === "deliver") body = <Deliver />;
   else if (a === "day") body = <Day />;
   else if (a === "approvals") body = <Approvals />;
@@ -131,6 +131,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   return (
     <div className={`app portal ${simple ? "simple" : ""}`}>
       <Top title={title} sub={who} right={<Bell base="/api/inbox" />} menu={[
+        { label: simple ? t("normalScreens") : t("bigScreens"), icon: Type, on: async () => { try { await api.put("/api/me/display", { ui_mode: simple ? "Standard" : "Simple" }); location.reload(); } catch { /* the switch can wait */ } } },
         { label: t("howItWorks"), icon: HelpCircle, on: () => setTour(true) },
         { label: t("changePassword"), icon: KeyRound, on: () => go("#/password") },
         { label: t("signOut"), icon: LogOut, on: async () => { try { await api.post("/api/auth/logout"); } catch { /* the session ends either way */ } onOut(); } },

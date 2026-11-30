@@ -17,6 +17,10 @@ One trader business (a SaaS customer)
 | default_language | ta / en | default 'ta' |
 | timezone | text(40) | default 'Asia/Kolkata' |
 | district | text(60) | optional |
+| address | text(300) | optional |
+| bank_name | text(80) | optional |
+| bank_account | text(30) | optional |
+| ifsc | text(11) | optional |
 | owner_phone | text(15) | optional |
 | onboarding_status | Signup / Setup / Live / Churned | default 'Signup' |
 | status | Active / Suspended / Closed | default 'Active' |

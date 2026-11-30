@@ -33,6 +33,12 @@ export function documentRoutes(app: FastifyInstance, o: AppOpts) {
     if (b.kind === "CollectionSheet" || b.kind === "DeliverySheet") needAny(c, ["receipt.create", "day.close"]); else need(c, "stock.receive");
     const ext = TYPES[b.mime]; if (!ext) throw bad("bad_type", "Send a PDF, JPG or PNG file");
     const buf = Buffer.from(b.data, "base64"); if (!buf.length) throw bad("empty", "The file is empty");
+    // the first bytes must match what the file says it is, so a renamed file cannot slip through
+    const looks = buf.subarray(0, 4);
+    const isPdf = looks.toString("latin1").startsWith("%PDF"), isJpg = looks[0] === 0xff && looks[1] === 0xd8, isPng = looks[0] === 0x89 && looks[1] === 0x50 && looks[2] === 0x4e && looks[3] === 0x47;
+    if (!((b.mime === "application/pdf" && isPdf) || (b.mime === "image/jpeg" && isJpg) || (b.mime === "image/png" && isPng)))
+      throw bad("bad_file", "That file is not a PDF, JPG or PNG. Take the photo again or choose another file");
+    if (isPdf && buf.includes(Buffer.from("/Encrypt"))) throw bad("locked_pdf", "This PDF is password protected. Save it without the password and upload again");
     if (buf.length > MAX_BYTES) throw bad("too_big", "The file is bigger than 4 MB. Take a smaller photo or a lower quality scan");
     const sha = createHash("sha256").update(buf).digest("hex");
     const dup = c.db.prepare("SELECT id FROM document WHERE tenant_id=? AND sha256=?").get(c.tenantId, sha) as any;

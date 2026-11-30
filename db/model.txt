@@ -19,6 +19,10 @@ table tenant notenant "One trader business (a SaaS customer)"
   default_language enum(ta|en) default='ta'
   timezone text(40) default='Asia/Kolkata'
   district text(60) null
+  address text(300) null
+  bank_name text(80) null
+  bank_account text(30) null
+  ifsc text(11) null
   owner_phone text(15) null
   onboarding_status enum(Signup|Setup|Live|Churned) default='Signup'
   status enum(Active|Suspended|Closed) default='Active'

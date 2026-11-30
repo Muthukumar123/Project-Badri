@@ -367,3 +367,7 @@ td.money, th.money, td.int, th.int { text-align: right; font-variant-numeric: ta
 /* bottom menu: let a long Tamil word use two lines instead of being cut to "கொள்மு…" */
 .bar button span.t { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.15; font-size: 12px; text-align: center; padding: 0 2px; }
 @media (min-width: 700px) { .bar button span.t { font-size: 13px; } }
+
+/* a refusal, said plainly */
+.card.blocked { border: 2px solid var(--stop); background: var(--stop-tint); }
+.blockicon { width: 34px; height: 34px; border-radius: 50%; background: var(--stop); color: #fff; font-weight: 800; font-size: 20px; display: grid; place-items: center; flex: none; }

@@ -43,6 +43,8 @@ export function migrate(db: Db) {
   const addCol = (table: string, col: string, ddl: string) => {
     if (!(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
   };
+  // Seller address and bank details came later, for a proper tax invoice.
+  for (const c of ["address TEXT NULL", "bank_name TEXT NULL", "bank_account TEXT NULL", "ifsc TEXT NULL"]) addCol("tenant", c.split(" ")[0]!, c.slice(c.indexOf(" ") + 1));
   addCol("app_user", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
   addCol("retailer_access", "failed_count", "INTEGER NOT NULL DEFAULT 0");
   addCol("retailer_access", "locked_until", "TEXT NULL");

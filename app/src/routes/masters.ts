@@ -8,6 +8,33 @@ const searchText = (r: { code?: string; name?: string; name_ta?: string | null; 
   [r.code, r.name, r.name_ta, r.phone, r.village, r.landmark, r.owner_name].filter(Boolean).join(" ").toLowerCase();
 
 export function masterRoutes(app: FastifyInstance) {
+  // ---- business profile (tenant address + bank for invoices) ----------------------------------
+  app.get("/api/business", async (req) => {
+    const c = ctxOf(req); need(c, "master.read");
+    const t = c.db.prepare("SELECT name, legal_name, gstin, district, address, bank_name, bank_account, ifsc, state_code FROM tenant WHERE id=?").get(c.tenantId) as any;
+    return t ?? {};
+  });
+  app.put("/api/business", async (req) => {
+    const c = ctxOf(req); need(c, "master.write");
+    const b = z.object({
+      legal_name: z.string().max(200).optional(),
+      address: z.string().max(300).optional(),
+      district: z.string().max(100).optional(),
+      gstin: z.string().length(15).optional(),
+      bank_name: z.string().max(80).optional(),
+      bank_account: z.string().max(30).optional(),
+      ifsc: z.string().max(11).optional(),
+      state_code: z.string().max(5).optional(),
+    }).parse(req.body);
+    const cols = Object.entries(b).filter(([, v]) => v !== undefined);
+    if (cols.length) {
+      const old = c.db.prepare("SELECT legal_name, address, district, gstin, bank_name, bank_account, ifsc, state_code FROM tenant WHERE id=?").get(c.tenantId) as any;
+      c.db.prepare(`UPDATE tenant SET ${cols.map(([k]) => `${k}=?`).join(", ")} WHERE id=?`).run(...cols.map(([, v]) => v || null), c.tenantId);
+      audit(c, "business.updated", "tenant", c.tenantId, old, b);
+    }
+    return { ok: true };
+  });
+
   // ---- beats ----------------------------------------------------------------------------------
   app.get("/api/beats", async (req) => {
     const c = ctxOf(req); need(c, "master.read");

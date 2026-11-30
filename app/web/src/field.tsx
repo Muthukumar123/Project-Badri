@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, PackageMinus, Smartphone, FileText, Landmark, Phone, Receipt, Store, ArrowLeft, Volume2, ClipboardList, CheckCircle2, XCircle, Plus, Minus, HandCoins, ChevronRight, MapPin } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, newOp, rupees, rupeesShort, todayISO, toPaise, typed, type Me, type Visit } from "./api";
 import { useLang, useT } from "./i18n";
-import { Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
+import { Blocked, Err, Loading, NumPad, Stepper, initial, speak } from "./ui";
 import { DaySheet } from "./daysheet";
 
 export const go = (h: string) => { location.hash = h; };
@@ -216,19 +216,24 @@ export function Collect({ id }: { id: string }) {
 }
 
 // ---------------------------------------------------------------- make a bill
-export function Bill({ id }: { id: string }) {
+export function Bill({ id, me }: { id: string; me?: Me }) {
   const t = useT();
   const [products, setProducts] = useState<any[]>([]); const [q, setQ] = useState(""); const [qty, setQty] = useState<Record<string, number>>({}); const [rate, setRate] = useState<Record<string, number>>({});
   const [err, setErr] = useState<string | null>(null); const [done, setDone] = useState<any>(null); const [busy, setBusy] = useState(false);
   const key = useRef(newOp());
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
   useEffect(() => { api.get<any[]>(`/api/products?q=${encodeURIComponent(q)}&limit=60`).then(setProducts).catch((e) => setErr(msg(e, t))); }, [q]);
+  const [blocked, setBlocked] = useState<{ code: string; message: string } | null>(null);
   const lines = products.filter((p) => (qty[p.id] ?? 0) > 0).map((p) => ({ product_id: p.id, qty_pcs: qty[p.id], rate_paise: rate[p.id] ?? p.mrp_paise, gst: p.gst_rate_bp }));
   const total = lines.reduce((s, l) => s + Math.round(l.qty_pcs * l.rate_paise * (1 + l.gst / 10000)), 0);
-  const make = async () => {
-    if (busy) return; setBusy(true); setErr(null);
-    try { setDone(await api.post("/api/invoices", { retailer_id: id, lines: lines.map(({ gst, ...l }) => l) }, { "idempotency-key": key.current })); }
-    catch (e) { setErr(msg(e, t)); } finally { setBusy(false); }
+  const make = async (creditOverride?: string) => {
+    if (busy) return; setBusy(true); setErr(null); setBlocked(null);
+    try { setDone(await api.post("/api/invoices", { retailer_id: id, lines: lines.map(({ gst, ...l }) => l), credit_override_reason: creditOverride }, { "idempotency-key": key.current })); }
+    catch (e) {
+      // a refusal the person can act on is shown as its own card, not as a line of red text
+      if (e instanceof ApiErr && ["credit_limit", "no_stock"].includes(e.code)) setBlocked({ code: e.code, message: e.message });
+      else setErr(msg(e, t));
+    } finally { setBusy(false); }
   };
   if (done) return <div className="page"><div className="okbox" style={{ textAlign: "center" }}><CheckCircle2 size={56} aria-hidden /><div style={{ fontSize: 22 }}>{t("billDone")}</div><div className="num" style={{ fontSize: 34 }}>{rupees(done.total_paise)}</div><div>{done.bill_no}</div></div>
     <a className="btn block" style={{ marginBottom: 8 }} href={`/api/invoices/${done.id}/print`} target="_blank" rel="noreferrer">🖨 {t("printBill")}</a>{done.credit_warning && <div className="err">{t("creditWarn")}</div>}<button className="btn go block" onClick={() => go(`#/shop/${id}`)}>{t("back")}</button></div>;
@@ -237,9 +242,10 @@ export function Bill({ id }: { id: string }) {
       <button className="btn ghost" onClick={() => go(`#/shop/${id}`)}><ArrowLeft aria-hidden /> {t("back")}</button>
       <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
       <Err msg={err} />
+      {blocked && <Blocked code={blocked.code} message={blocked.message} canAllow={!!me && (me.roles.includes("Owner") || me.permissions.includes("retailer.credit_limit"))} busy={busy} onAllow={(r) => make(r)} />}
       {!products.length && <div className="card muted">{t("noProducts")}</div>}
       {products.map((p) => <div key={p.id} className="card row"><div className="grow"><b>{(ta && p.name_ta) || p.name}</b><div className="muted">{rupees(rate[p.id] ?? p.mrp_paise)}</div></div><Stepper value={qty[p.id] ?? 0} onChange={(n) => setQty({ ...qty, [p.id]: n })} /></div>)}
-      <div className="bar"><div style={{ padding: 8, gap: 8, alignItems: "center" }}><div className="grow"><div className="muted">{t("total")}</div><div className="num" style={{ fontSize: 24 }}>{rupees(total)}</div></div><button className="btn go" disabled={!lines.length || busy} onClick={make}><FileText aria-hidden />{t("createBill")}</button></div></div>
+      <div className="bar"><div style={{ padding: 8, gap: 8, alignItems: "center" }}><div className="grow"><div className="muted">{t("total")}</div><div className="num" style={{ fontSize: 24 }}>{rupees(total)}</div></div><button className="btn go" disabled={!lines.length || busy} onClick={() => make()}><FileText aria-hidden />{t("createBill")}</button></div></div>
     </div>
   );
 }

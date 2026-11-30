@@ -205,7 +205,11 @@ test("The bell, credit-limit alert, goods return into stock, dashboard, printabl
   assert.equal((await office.post("/api/goods-receipts", { supplier_id: sup, invoice_no: "PA/9", invoice_date: "2026-11-28", lines: [{ product_id: prod, billed_pcs: 50, damaged_pcs: 0, rate_paise: 1000, batch_no: "B9", expiry_date: "2027-09-01" }] })).status, 201);
   await owner.patch(`/api/retailers/${shop}`, { phone: "9876501234", credit_limit_paise: 1000 });
   const o = await field.post("/api/orders", { retailer_id: shop, lines: [{ product_id: prod, qty_pcs: 10, rate_paise: 1200 }] });
-  const p = await office.post(`/api/orders/${o.body.id}/pack`, {}); assert.equal(p.status, 201);
+  const stopped = await office.post(`/api/orders/${o.body.id}/pack`, {});
+  assert.equal(stopped.status, 409, "the shop is over its credit limit, so the office cannot bill it"); assert.equal(stopped.body.error, "credit_limit");
+  assert.equal((await office.post(`/api/orders/${o.body.id}/pack`, { credit_override_reason: "Office trying to allow it" })).status, 403, "only the owner may allow it");
+  const p = await owner.post(`/api/orders/${o.body.id}/pack`, { credit_override_reason: "Long-standing shop, owner allowed it" }); assert.equal(p.status, 201, JSON.stringify(p.body));
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM audit_event WHERE action='invoice.credit_override'").get() as any).n, 1, "the owner's reason is on the record");
   // the owner's bell: the bill went over the shop's limit
   const bell = await owner.get("/api/inbox"); assert.ok(bell.unread > 0);
   assert.ok(bell.items.some((i: any) => i.code === "credit_limit" && /Credit limit crossed/.test(i.title_en) && /கடன் வரம்பு/.test(i.title_ta)), "credit-limit alert in both languages");
@@ -328,7 +332,8 @@ test("A day sheet photographed by the owner or the salesman becomes real collect
   const table = (rows: string[][]) => ({ tables: [{ rowCount: rows.length, cells: rows.flatMap((r, ri) => r.map((content, ci) => ({ rowIndex: ri, columnIndex: ci, content }))) }] });
   setAnalyzer(async () => table([["1", "6296", a.name, "1376"], ["2", "6163", b.name, "2168"], ["3", "5730", b.name, "948"]]));
   try {
-    const up = await field.post("/api/documents", { kind: "CollectionSheet", filename: "sheet.jpg", mime: "image/jpeg", data: Buffer.from("not a real photo, the reader is stood in for").toString("base64") });
+    const fakeJpeg = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from("not a real photo, the reader is stood in for")]);
+    const up = await field.post("/api/documents", { kind: "CollectionSheet", filename: "sheet.jpg", mime: "image/jpeg", data: fakeJpeg.toString("base64") });
     assert.equal(up.status, 201, JSON.stringify(up.body)); assert.equal(up.body.read, "done");
     const d = await field.get(`/api/documents/${up.body.id}`);
     assert.equal(d.draft.kind, "CollectionSheet"); assert.equal(d.draft.rows.length, 3);
@@ -342,14 +347,16 @@ test("A day sheet photographed by the owner or the salesman becomes real collect
     assert.equal((db.prepare("SELECT COUNT(*) n FROM receipt").get() as any).n, 3, "the same shop twice on one sheet is two collections");
     // the afternoon round: a second sheet for the same day adds to the first, it does not replace it
     setAnalyzer(async () => table([["1", "6300", a.name, "500"]]));
-    const up2 = await office.post("/api/documents", { kind: "CollectionSheet", filename: "afternoon.jpg", mime: "image/jpeg", data: Buffer.from("the afternoon round, a second sheet").toString("base64") });
+    const fakeJpeg2 = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from("the afternoon round, a second sheet")]);
+    const up2 = await office.post("/api/documents", { kind: "CollectionSheet", filename: "afternoon.jpg", mime: "image/jpeg", data: fakeJpeg2.toString("base64") });
     assert.equal((await owner.post("/api/day-sheets/apply", { document_id: up2.body.id, salesman_id: vj, business_date: todayIST(), rows: [{ retailer_id: a.id, amount_paise: 50000, bill_no: "6300", row: 0 }] })).body.collections, 1);
     assert.equal((db.prepare("SELECT COUNT(*) n FROM receipt").get() as any).n, 4);
     assert.equal((db.prepare("SELECT COALESCE(SUM(amount_paise),0) n FROM receipt").get() as any).n, 137600 + 216800 + 94800 + 50000);
     assert.ok(owed >= 0);
     // a salesman may enter only his own sheet
     const st = (await owner.get("/api/field-staff")).find((s: any) => s.display_name === "Santhosh");
-    const up3 = await field.post("/api/documents", { kind: "CollectionSheet", filename: "x.jpg", mime: "image/jpeg", data: Buffer.from("a third sheet for the test").toString("base64") });
+    const fakeJpeg3 = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from("a third sheet for the test")]);
+    const up3 = await field.post("/api/documents", { kind: "CollectionSheet", filename: "x.jpg", mime: "image/jpeg", data: fakeJpeg3.toString("base64") });
     assert.equal((await field.post("/api/day-sheets/apply", { document_id: up3.body.id, salesman_id: st.id, business_date: todayIST(), rows: [{ retailer_id: a.id, amount_paise: 100, row: 0 }] })).status, 403);
     assert.equal((await office.getRaw("/api/field-staff")).status, 200);
   } finally { setAnalyzer(undefined); }

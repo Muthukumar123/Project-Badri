@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, PackagePlus, PackageCheck, Truck, Plus, ClipboardList, FileCheck2 } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, rupees, toPaise, todayISO, type Me } from "./api";
 import { useT } from "./i18n";
-import { Err, Loading, Stepper } from "./ui";
+import { Blocked, Err, Loading, Stepper } from "./ui";
 import { go } from "./field";
 
 const msg = (e: unknown) => (e instanceof ApiErr ? e.message : "Error");
@@ -188,12 +188,17 @@ export function OrderScreen({ id }: { id: string }) {
 }
 
 // ---------------------------------------------------------------- the packer's list
-export function Pack() {
+export function Pack({ me }: { me?: Me }) {
   const t = useT(); const ta = useTa(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState<string | null>(null);
   const load = () => api.get<any[]>("/api/pack-list").then(setRows).catch((e) => setErr(msg(e)));
   useEffect(() => { load(); }, []);
   const byBeat = useMemo(() => { const m = new Map<string, any[]>(); for (const o of rows ?? []) { const k = o.beat_name ?? "—"; m.set(k, [...(m.get(k) ?? []), o]); } return [...m.entries()]; }, [rows]);
-  const pack = async (o: any) => { setErr(null); setOk(null); try { const r = await api.post<{ bill_no: string }>(`/api/orders/${o.id}/pack`, {}); setOk(`${t("billMade")}: ${billLabel(r.bill_no)}`); load(); } catch (e) { setErr(msg(e)); } };
+  const [blocked, setBlocked] = useState<{ id: string; code: string; message: string } | null>(null);
+  const pack = async (o: any, creditOverride?: string) => {
+    setErr(null); setOk(null); setBlocked(null);
+    try { const r = await api.post<{ bill_no: string }>(`/api/orders/${o.id}/pack`, { credit_override_reason: creditOverride }); setOk(`${t("billMade")}: ${billLabel(r.bill_no)}`); load(); }
+    catch (e) { if (e instanceof ApiErr && ["credit_limit", "no_stock"].includes(e.code)) setBlocked({ id: o.id, code: e.code, message: e.message }); else setErr(msg(e)); }
+  };
   return (
     <div className="page"><Err msg={err} />{ok && <div className="okbox" role="status">✔ {ok}</div>}{!rows && !err && <Loading />}
       {rows && !rows.length && <div className="card muted">{t("nothingToPack")}</div>}
@@ -202,7 +207,8 @@ export function Pack() {
           <div className="row"><div className="grow"><b>{(ta && o.retailer_name_ta) || o.retailer_name}</b><div className="muted">{o.order_no} · {o.village ?? ""}</div></div></div>
           {o.lines.filter((l: any) => l.reserved_pcs > 0 || l.waiting_pcs > 0).map((l: any) => <div key={l.id} className="row" style={{ marginTop: 6 }}><span className="grow">{pname(l, ta)}</span>
             {l.reserved_pcs > 0 && <span className="num" style={{ fontSize: 22 }}>{l.reserved_pcs}</span>}{l.waiting_pcs > 0 && <span className="pill stop">{l.waiting_pcs} {t("pending")}</span>}</div>)}
-          <button className="btn go big block" style={{ marginTop: 10 }} onClick={() => pack(o)}><PackageCheck size={30} aria-hidden />{t("packedBill")}</button></div>)}</div>)}
+          <button className="btn go big block" style={{ marginTop: 10 }} onClick={() => pack(o)}><PackageCheck size={30} aria-hidden />{t("packedBill")}</button>
+          {blocked && blocked.id === o.id && <div style={{ marginTop: 10 }}><Blocked code={blocked.code} message={blocked.message} canAllow={!!me && (me.roles.includes("Owner") || me.permissions.includes("retailer.credit_limit"))} onAllow={(r) => pack(o, r)} /></div>}</div>)}</div>)}
     </div>
   );
 }

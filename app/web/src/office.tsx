@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound, CalendarDays, BadgeCheck, Clock, Smartphone, Upload } from "lucide-react";
+import { Building2, CheckCircle2, XCircle, RotateCcw, UserPlus, KeyRound, CalendarDays, BadgeCheck, Clock, Smartphone, Upload } from "lucide-react";
 import { api, ApiErr, fmtDate, rupees, type Me } from "./api";
 import { useLang, useT } from "./i18n";
 import { Err, Loading } from "./ui";
@@ -136,7 +136,7 @@ export function Staff({ me }: { me: Me }) {
   return (
     <div className="page"><Err msg={err} />
       {shown && <div className="okbox"><div>{t("tempPassword")}</div><div className="num" style={{ fontSize: 30 }}>{shown}</div></div>}
-      <UpiCard /><MessagesCard /><ImportCard />{me.roles.includes("Owner") && <BackupCard />}
+      {me.roles.includes("Owner") && <BusinessCard />}<UpiCard /><MessagesCard /><ImportCard />{me.roles.includes("Owner") && <BackupCard />}
       <div className="card"><h2><UserPlus aria-hidden size={22} /> {t("addStaff")}</h2>
         <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="f">{t("userIdOpt")}<input autoCapitalize="none" autoCorrect="off" value={f.uid} onChange={(e) => setF({ ...f, uid: e.target.value.replace(/\s/g, "") })} /></label>
@@ -150,6 +150,32 @@ export function Staff({ me }: { me: Me }) {
         <button className="btn ghost" aria-label="email" onClick={() => saveEmail(u)}>@</button>
         <button className="btn ghost" aria-label={t("resetPassword")} onClick={() => reset(u.id, u.display_name)}><KeyRound aria-hidden /></button>
         {u.id !== me.user.id && <button className="btn ghost" onClick={() => toggle(u)}>{u.status === "Active" ? t("disable") : t("enable")}</button>}</div>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- business profile (address + bank for invoices)
+function BusinessCard() {
+  const [lang] = useLang(); const ta = lang === "ta";
+  const [d, setD] = useState<any>(null); const [saved, setSaved] = useState(false); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api.get<any>("/api/business").then(setD).catch((e) => setErr(msg(e))); }, []);
+  const upd = (k: string, v: string) => { setD({ ...d, [k]: v }); setSaved(false); };
+  const save = async () => { setErr(null); setSaved(false); try { await api.put("/api/business", d); setSaved(true); } catch (e) { setErr(msg(e)); } };
+  if (!d) return <Loading />;
+  return (
+    <div className="card">
+      <h2><Building2 aria-hidden size={22} /> {ta ? "வணிக விவரங்கள்" : "Business details"}</h2>
+      <div className="muted" style={{ marginBottom: 8 }}>{ta ? "இது உங்கள் பில்லில் அச்சாகும்" : "This appears on your printed invoices"}</div>
+      <Err msg={err} />
+      <label className="f">{ta ? "சட்டப்பூர்வ பெயர்" : "Legal name"}<input value={d.legal_name ?? ""} onChange={(e) => upd("legal_name", e.target.value)} /></label>
+      <label className="f">{ta ? "GSTIN" : "GSTIN"}<input value={d.gstin ?? ""} maxLength={15} onChange={(e) => upd("gstin", e.target.value.toUpperCase())} /></label>
+      <label className="f">{ta ? "முகவரி" : "Address"}<input value={d.address ?? ""} onChange={(e) => upd("address", e.target.value)} /></label>
+      <label className="f">{ta ? "மாவட்டம்" : "District"}<input value={d.district ?? ""} onChange={(e) => upd("district", e.target.value)} /></label>
+      <label className="f">{ta ? "மாநில குறியீடு" : "State code"}<input value={d.state_code ?? ""} maxLength={5} onChange={(e) => upd("state_code", e.target.value)} /></label>
+      <label className="f">{ta ? "வங்கி பெயர்" : "Bank name"}<input value={d.bank_name ?? ""} onChange={(e) => upd("bank_name", e.target.value)} /></label>
+      <label className="f">{ta ? "கணக்கு எண்" : "Account number"}<input value={d.bank_account ?? ""} onChange={(e) => upd("bank_account", e.target.value)} /></label>
+      <label className="f">{ta ? "IFSC குறியீடு" : "IFSC code"}<input value={d.ifsc ?? ""} maxLength={11} onChange={(e) => upd("ifsc", e.target.value.toUpperCase())} /></label>
+      <button className="btn go block" style={{ marginTop: 10 }} onClick={save}>{saved ? "✔ " : ""}{ta ? "சேமி" : "Save"}</button>
     </div>
   );
 }
