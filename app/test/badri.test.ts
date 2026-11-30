@@ -104,7 +104,9 @@ test("The shop signs in with its mobile number and PIN, sees only its own accoun
   const req = await as("POST", "/api/public/shop/orders", { lines: [{ product_id: prod, qty_pcs: 6 }] }); assert.equal(req.statusCode, 201, req.body);
   assert.equal((await owner.get("/api/orders?status=all")).find((o: any) => o.order_no === req.json().order_no).status, "New", "the office confirms a shop's request before stock is set aside");
   const o = (await owner.get("/api/orders?status=all"))[0];
-  assert.equal((await office.post(`/api/orders/${o.id}/confirm`)).status, 200);
+  const other2 = await login(app, "santhosh", "Cd64pqz3", BADRI);
+  assert.equal((await other2.post(`/api/orders/${o.id}/confirm`)).status, 403, "a salesman of another beat cannot confirm it");
+  assert.equal((await field.post(`/api/orders/${o.id}/confirm`)).status, 200, "the salesman of the shop's own beat can confirm it");
   const p = await office.post(`/api/orders/${o.id}/pack`, {}); assert.equal(p.status, 201, JSON.stringify(p.body));
   const st1 = (await as("GET", "/api/public/shop/statement")).json(); assert.ok(st1.balance_paise > 0); assert.equal(st1.bills.length, 1);
   assert.equal((await as("POST", `/api/public/shop/bills/${p.body.invoice_id}/confirm`, { agreed: true })).statusCode, 409, "not delivered yet");

@@ -243,3 +243,20 @@ export function PrintSheets({ rows }: { rows: any[] }) {
     </div>}
   </>;
 }
+
+// ---------------------------------------------------------------- new orders waiting to be confirmed (shop asks; owner, office or the beat's salesman confirms)
+export function NewOrders() {
+  const t = useT(); const ta = useTa(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState<string | null>(null);
+  const load = () => api.get<any[]>("/api/orders?status=open").then((r) => setRows(r.filter((o) => o.status === "New"))).catch((e) => setErr(msg(e)));
+  useEffect(() => { load(); }, []);
+  const confirm = async (o: any) => { setErr(null); setOk(null); try { await api.post(`/api/orders/${o.id}/confirm`, {}); setOk(`${t("orderConfirmed")}: ${o.order_no}`); load(); } catch (e) { setErr(msg(e)); } };
+  return (
+    <div className="page"><Err msg={err} />{ok && <div className="okbox" role="status">✔ {ok}</div>}{!rows && !err && <Loading />}
+      {rows && !rows.length && <div className="card muted">{t("noNewOrders")}</div>}
+      {rows?.map((o) => <div key={o.id} className="card">
+        <div className="row"><div className="grow"><b>{(ta && o.retailer_name_ta) || o.retailer_name}</b><div className="muted">{o.order_no} · {o.village ?? ""}{o.channel === "RetailerLink" ? " · 🛒" : ""}</div></div></div>
+        {o.lines.map((l: any) => <div key={l.id} className="row" style={{ marginTop: 6 }}><span className="grow">{pname(l, ta)}</span><span className="num">{l.qty_pcs}</span></div>)}
+        <button className="btn go big block" style={{ marginTop: 10 }} onClick={() => confirm(o)}><PackageCheck size={30} aria-hidden />{t("confirmOrder")}</button></div>)}
+    </div>
+  );
+}

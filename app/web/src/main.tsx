@@ -11,7 +11,7 @@ import { Bill, Collect, Handover, Shop, Shops, go } from "./field";
 import { Approvals, Day, Dues, Staff } from "./office";
 import { PayPage } from "./pay";
 import { Site } from "./site";
-import { Deliver, OrderScreen, Pack, Receive, Stock } from "./inventory";
+import { Deliver, NewOrders, OrderScreen, Pack, Receive, Stock } from "./inventory";
 import { ShopPortal } from "./shopportal";
 import { Reports } from "./reports";
 import { Forgot } from "./forgot";
@@ -83,6 +83,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
     { hash: "#/approvals", icon: ClipboardCheck, label: t("approvals"), show: has("handover.approve") || has("receipt.verify") },
     { hash: "#/stock", icon: Boxes, label: t("stock"), show: has("stock.read") },
+    { hash: "#/orders", icon: ClipboardCheck, label: t("shopOrders"), show: has("order.confirm") || has("order.confirm_own") },
     { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") && !has("user.manage") },
     { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") && field },
     { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !simple && !has("user.manage") },
@@ -100,6 +101,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "stock") body = <Stock me={me} />;
   else if (a === "receive") body = <Receive />;
   else if (a === "order" && b) body = <OrderScreen id={b} />;
+  else if (a === "orders") body = <NewOrders />;
   else if (a === "pack") body = <Pack />;
   else if (a === "deliver") body = <Deliver />;
   else if (a === "day") body = <Day />;

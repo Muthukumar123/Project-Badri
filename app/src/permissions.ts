@@ -13,6 +13,7 @@ export const DEFAULT_PERMISSIONS: Record<string, Role[]> = {
   "visit.read":             ["Owner","Manager","Accounts","Cashier","Salesman","Delivery","Supervisor","Auditor"],
   "order.create":           ["Owner","Manager","Salesman","Supervisor"],
   "order.confirm":          ["Owner","Manager","Supervisor"],
+  "order.confirm_own":      ["Salesman"],   // confirm New orders of shops on his own beats
   "order.pick":             ["Owner","Manager","Warehouse","Packer"],
   "invoice.create":         ["Owner","Manager","Accounts","Salesman"],
   "invoice.cancel":         ["Owner","Accounts"],

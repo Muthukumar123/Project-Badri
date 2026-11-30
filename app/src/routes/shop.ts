@@ -198,7 +198,8 @@ export function shopRoutes(app: FastifyInstance, o: AppOpts) {
       b.lines.forEach((l, i) => db.prepare("INSERT INTO sales_order_line (id, tenant_id, order_id, line_no, product_id, qty_pcs, rate_paise) VALUES (?,?,?,?,?,?,?)").run(uid(), s.tenantId, id, i + 1, l.product_id, l.qty_pcs, last.get(l.product_id) ?? prods.get(l.product_id)!));
       audit(c, "order.requested_by_shop", "sales_order", id, null, { no, lines: b.lines.length });
     })();
-    notify(db, s.tenantId, "shop_order", id, { shop: shopName(db, s.tenantId, s.retailerId), lines: String(b.lines.length), order_no: no }, { owners: true });
+    notify(db, s.tenantId, "shop_order", id, { shop: shopName(db, s.tenantId, s.retailerId), lines: String(b.lines.length), order_no: no },
+      { owners: true, userIds: (db.prepare("SELECT DISTINCT user_id FROM beat_staff WHERE tenant_id=? AND beat_id=? AND duty='Salesman' AND valid_from<=? AND (valid_to IS NULL OR valid_to>=?)").all(s.tenantId, r.beat_id, today, today) as { user_id: string }[]).map((x) => x.user_id) });   // the owners and the salesman of that shop's beat
     reply.status(201);
     return { order_no: no };
   });

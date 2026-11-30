@@ -67,7 +67,7 @@ export function orderRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/orders", async (req) => {
-    const c = ctxOf(req); needAny(c, ["order.create", "order.pick", "order.confirm", "stock.read"]);
+    const c = ctxOf(req); needAny(c, ["order.create", "order.pick", "order.confirm", "order.confirm_own", "stock.read"]);
     const q = z.object({ status: z.enum(["open", "all"]).default("open"), retailer_id: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(60) }).parse(req.query);
     const where = ["o.tenant_id=?"]; const args: any[] = [c.tenantId];
     if (q.status === "open") where.push("o.status IN ('New','Confirmed','Picking','Packed')");
@@ -78,9 +78,14 @@ export function orderRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/orders/:id/confirm", async (req) => {
-    const c = ctxOf(req); need(c, "order.confirm"); const { id } = req.params as { id: string };
-    const o = c.db.prepare("SELECT status FROM sales_order WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
-    if (!o) throw notFound("Order not found"); if (o.status !== "New") throw conflict("bad_state", `Order is ${o.status}`);
+    const c = ctxOf(req); const { id } = req.params as { id: string };
+    const o = c.db.prepare("SELECT status, beat_id FROM sales_order WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
+    if (!o) throw notFound("Order not found");
+    if (!can(c, "order.confirm")) {   // a salesman may confirm only orders of shops on his own beats
+      need(c, "order.confirm_own"); const sc = beatScope(c, todayIST());
+      if (!sc || !o.beat_id || !sc.includes(o.beat_id)) throw forbidden("This shop is not on your route");
+    }
+    if (o.status !== "New") throw conflict("bad_state", `Order is ${o.status}`);
     c.db.transaction(() => { c.db.prepare("UPDATE sales_order SET status='Confirmed' WHERE id=?").run(id); audit(c, "order.confirmed", "sales_order", id, { status: "New" }, { status: "Confirmed" }); allocateOpenOrders(c); })();
     return orderView(c, id);
   });
