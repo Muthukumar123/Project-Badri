@@ -52,7 +52,16 @@ export function Stepper({ value, onChange, step = 1, max = 100000 }: { value: nu
   );
 }
 
-export function Loading() { const t = useT(); return <div className="card muted" role="status">{t("loading")}</div>; }
+/** While something loads, the shape of what is coming is shown, so the screen never looks broken or empty. */
+export function Loading({ rows = 3 }: { rows?: number }) {
+  const t = useT();
+  return (<div role="status" aria-label={t("loading")}>
+    {Array.from({ length: rows }, (_, i) => <div className="card" key={i} aria-hidden>
+      <div className="skel" style={{ height: 16, width: `${70 - i * 10}%` }} />
+      <div className="skel" style={{ height: 12, width: "45%", marginTop: 10 }} />
+    </div>)}
+  </div>);
+}
 
 export function initial(name: string) { return (name.trim()[0] ?? "?").toUpperCase(); }
 

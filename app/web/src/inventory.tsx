@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, PackagePlus, PackageCheck, Truck, Plus, ClipboardList } from "lucide-react";
+import { ArrowLeft, PackagePlus, PackageCheck, Truck, Plus, ClipboardList, FileCheck2 } from "lucide-react";
 import { api, ApiErr, billLabel, fmtDate, rupees, toPaise, todayISO, type Me } from "./api";
 import { useT } from "./i18n";
 import { Err, Loading, Stepper } from "./ui";
@@ -74,6 +74,24 @@ export function Receive() {
   const t = useT(); const ta = useTa(); const [prods, setProds] = useState<StockRow[]>([]); const [sup, setSup] = useState<{ id: string; name: string }[]>([]); const [err, setErr] = useState<string | null>(null);
   const [supplier, setSupplier] = useState(""); const [billNo, setBillNo] = useState(""); const [billDate, setBillDate] = useState(todayISO()); const [vehicle, setVehicle] = useState(""); const [lines, setLines] = useState<Line[]>([blank()]);
   const [newSup, setNewSup] = useState(""); const [busy, setBusy] = useState(false); const [done, setDone] = useState<any>(null);
+  const [fromFile, setFromFile] = useState<{ document_id?: string; unmatched: number } | null>(null);
+  // A bill that was uploaded and read fills this form in, so the office only checks it instead of typing it
+  useEffect(() => {
+    let raw: string | null = null; try { raw = sessionStorage.getItem("ocrDraft"); sessionStorage.removeItem("ocrDraft"); } catch { /* private window */ }
+    if (!raw) return;
+    try {
+      const d = JSON.parse(raw);
+      if (d.supplier_id) setSupplier(d.supplier_id);
+      if (d.invoice_no) setBillNo(String(d.invoice_no));
+      if (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date <= todayISO()) setBillDate(d.date);
+      const ls: Line[] = (d.lines ?? []).filter((l: any) => l.product_id).map((l: any) => ({
+        ...blank(), product_id: l.product_id, loose: l.qty ? String(l.qty) : "",
+        rate: l.unit_price_paise ? (l.unit_price_paise / 100).toFixed(2) : l.amount_paise && l.qty ? (l.amount_paise / l.qty / 100).toFixed(2) : "",
+      }));
+      if (ls.length) setLines(ls);
+      setFromFile({ document_id: d.document_id, unmatched: (d.lines ?? []).filter((l: any) => !l.product_id).length });
+    } catch { /* a draft that cannot be read is simply ignored */ }
+  }, []);
   useEffect(() => { api.get<StockRow[]>("/api/stock").then(setProds).catch((e) => setErr(msg(e))); api.get<any[]>("/api/suppliers").then((s) => { setSup(s); if (s.length === 1) setSupplier(s[0].id); }).catch((e) => setErr(msg(e))); }, []);
   const upd = (i: number, x: Partial<Line>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...x } : l)));
   const pick = (i: number, id: string) => { const p = prods.find((x) => x.id === id); upd(i, { product_id: id, pack: p?.pack_pcs ? String(p.pack_pcs) : lines[i]!.pack }); };
@@ -83,7 +101,7 @@ export function Receive() {
   const submit = async () => {
     setBusy(true); setErr(null);
     try {
-      setDone(await api.post("/api/goods-receipts", { supplier_id: supplier, invoice_no: billNo.trim(), invoice_date: billDate, vehicle_no: vehicle.trim() || undefined,
+      setDone(await api.post("/api/goods-receipts", { supplier_id: supplier, invoice_no: billNo.trim(), invoice_date: billDate, vehicle_no: vehicle.trim() || undefined, document_id: fromFile?.document_id,
         lines: lines.map((l) => ({ product_id: l.product_id, billed_pcs: billed(l), free_pcs: n(l.free), damaged_pcs: n(l.damaged), counted_pcs: l.counted !== "" ? n(l.counted) : undefined, rate_paise: toPaise(l.rate), batch_no: l.batch.trim() || undefined, expiry_date: l.expiry || undefined, pack_pcs: n(l.pack) || undefined })) }));
     } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
@@ -94,6 +112,7 @@ export function Receive() {
       <button className="btn go big block" onClick={() => go("#/stock")}>{t("stock")}</button></div>);
   return (
     <div className="page"><button className="btn ghost" onClick={() => go("#/stock")}><ArrowLeft aria-hidden /> {t("back")}</button><Err msg={err} />
+      {fromFile && <div className="notice" role="status"><FileCheck2 size={20} aria-hidden /><div>{t("filledFromBill")}{fromFile.unmatched > 0 ? ` · ${fromFile.unmatched} ${t("linesNotMatched")}` : ""}</div></div>}
       <div className="card">
         <label className="f">{t("supplier")}<select value={supplier} onChange={(e) => setSupplier(e.target.value)}><option value="">—</option>{sup.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <div className="row" style={{ marginTop: 8 }}><input className="grow" placeholder={t("addSupplier")} value={newSup} onChange={(e) => setNewSup(e.target.value)} /><button className="btn ghost" disabled={newSup.trim().length < 2} onClick={addSupplier}><Plus aria-hidden /></button></div>

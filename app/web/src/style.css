@@ -256,3 +256,19 @@ label.withicon { display: flex; flex-direction: column; gap: 6px; font-weight: 6
 .tourdots { display: flex; gap: 7px; justify-content: center; margin-bottom: 16px; }
 .tourdots span { width: 8px; height: 8px; border-radius: 50%; background: #E6D3AC; }
 .tourdots span.on { background: #D98A00; width: 22px; border-radius: 4px; }
+
+/* a read bill, line by line */
+.drow { padding: 8px 0; border-bottom: 1px dashed #EADCBC; }
+.drow:last-child { border-bottom: 0; }
+.drow select { margin-top: 6px; }
+.warnline { color: #B06A00; font-weight: 600; }
+
+/* a little life: things you can press feel pressable, and the phone's rounded corners are respected */
+.btn { transition: transform .06s ease, filter .12s ease; }
+.btn:active { transform: scale(.985); filter: brightness(.97); }
+.card { transition: box-shadow .15s ease; }
+.page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.bar { padding-bottom: env(safe-area-inset-bottom); }
+.skel { background: linear-gradient(90deg, #F3E6C8 25%, #FBF1DA 37%, #F3E6C8 63%); background-size: 400% 100%; animation: shine 1.3s ease infinite; border-radius: 10px; }
+@keyframes shine { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } .btn { transition: none; } }

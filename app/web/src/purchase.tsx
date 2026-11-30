@@ -17,7 +17,7 @@ const W = {
   addItems: { ta: "இன்னும் பொருள் சேர்", en: "Add more items" }, approve: { ta: "ஒப்புதல்", en: "Approve" }, sent: { ta: "அனுப்பிவிட்டேன்", en: "Mark as sent" }, close: { ta: "முடி", en: "Close" },
   bills: { ta: "சப்ளையர் பில்கள்", en: "Supplier bills" }, owed: { ta: "பாக்கி", en: "Still to pay" }, pay: { ta: "பணம் கொடுத்தேன்", en: "Record a payment" },
   supplier: { ta: "சப்ளையர்", en: "Supplier" }, item: { ta: "பொருள்", en: "Item" }, qty: { ta: "எண்ணிக்கை", en: "Quantity" }, save: { ta: "சேமி", en: "Save" }, none: { ta: "—", en: "—" },
-  matched: { ta: "நம் பொருளுடன் பொருந்தியது", en: "matched to our product" }, unmatched: { ta: "பொருந்தவில்லை", en: "not matched" },
+  matched: { ta: "நம் பொருளுடன் பொருந்தியது", en: "matched to our product" }, chooseProduct: { ta: "எந்த பொருள் என்று தேர்ந்தெடுங்கள்…", en: "Choose which product this is…" }, unmatched: { ta: "பொருந்தவில்லை", en: "not matched" },
   search: { ta: "தேடு", en: "Search" }, amount: { ta: "தொகை", en: "Amount" }, mode: { ta: "எப்படி", en: "How" },
 };
 type L = { ta: string; en: string };
@@ -85,8 +85,13 @@ export function Purchase() {
           <div className="row"><span className="grow muted">{L(W.supplier)}</span><b>{open.draft.supplier_name ?? "—"}</b></div>
           <div className="row"><span className="grow muted">Bill</span><b>{open.draft.invoice_no ?? "—"} {open.draft.date ? `· ${open.draft.date}` : ""}</b></div>
           <div className="row"><span className="grow muted">{L(W.amount)}</span><b>{open.draft.total_paise != null ? rupees(open.draft.total_paise) : "—"}</b></div>
-          {open.draft.lines.map((l: any, i: number) => <div key={i} className="row" style={{ marginTop: 6 }}><div className="grow"><b>{l.product_name ?? l.description}</b>
-            <div className="muted">{l.product_id ? `✔ ${L(W.matched)}` : `⚠ ${L(W.unmatched)}: ${l.description}`}</div></div><div style={{ textAlign: "right" }}><div className="num">{l.qty ?? "—"}</div><div className="muted">{l.amount_paise != null ? rupees(l.amount_paise) : ""}</div></div></div>)}
+          {open.draft.lines.map((l: any, i: number) => <div key={i} className="drow">
+            <div className="row"><div className="grow"><b>{l.product_name ?? l.description}</b>
+              <div className={l.product_id ? "muted" : "warnline"}>{l.product_id ? `✔ ${L(W.matched)}` : `⚠ ${L(W.unmatched)}`}{l.product_id ? "" : `: ${l.description}`}</div></div>
+              <div style={{ textAlign: "right" }}><div className="num">{l.qty ?? "—"}</div><div className="muted">{l.amount_paise != null ? rupees(l.amount_paise) : ""}</div></div></div>
+            {!l.product_id && <select value="" onChange={(e) => { const p = prods.find((x) => x.id === e.target.value); if (!p) return; const lines = open.draft.lines.map((x: any, k: number) => k === i ? { ...x, product_id: p.id, product_name: p.name, match: "byhand" } : x); setOpen({ ...open, draft: { ...open.draft, lines } }); }}>
+              <option value="">{L(W.chooseProduct)}</option>{prods.map((p) => <option key={p.id} value={p.id}>{ta && p.name_ta ? p.name_ta : p.name}</option>)}</select>}
+          </div>)}
           <button className="btn go block" style={{ marginTop: 10 }} onClick={() => { sessionStorage.setItem("ocrDraft", JSON.stringify({ ...open.draft, document_id: open.id })); location.hash = "#/receive"; }}><PackagePlus size={20} aria-hidden /> {L(W.useIt)}</button></div>}
       </div>}
       {files.length > 0 && <details className="card"><summary><b>{L(W.files)}</b></summary>

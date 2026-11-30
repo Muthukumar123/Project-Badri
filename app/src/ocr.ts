@@ -34,6 +34,15 @@ function fromEnv(env: NodeJS.ProcessEnv = process.env): Analyzer | undefined {
 const val = (f: any): any => f == null ? undefined : f.valueString ?? f.valueNumber ?? f.valueDate ?? f.content ?? f.valueCurrency?.amount ?? f.valueInteger;
 const money = (f: any): number | undefined => { const n = f?.valueCurrency?.amount ?? f?.valueNumber ?? (f?.content ? Number(String(f.content).replace(/[^\d.\-]/g, "")) : undefined); return Number.isFinite(n) ? Math.round(n * 100) : undefined; };
 const words = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 1));
+const tight = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** How alike two product names are, 0 to 1. Spacing and punctuation are ignored, so "12X240JAR" and "12x240 Jar" count as the same. */
+function likeness(a: string, b: string): number {
+  const ta = tight(a), tb = tight(b);
+  if (ta && tb && (ta.includes(tb) || tb.includes(ta)) && Math.min(ta.length, tb.length) >= 10) return 1;
+  const wa = words(a), wb = words(b); let hit = 0;
+  for (const w of wb) if (wa.has(w) || [...wa].some((x) => x.length > 3 && (x.includes(w) || w.includes(x)))) hit++;
+  return hit / Math.max(wb.size, 1);
+}
 
 export interface DraftLine { description: string; product_code?: string; qty?: number; unit_price_paise?: number; amount_paise?: number; product_id?: string; product_name?: string; match: "alias" | "code" | "name" | "none" }
 export interface Draft { engine: string; supplier_id?: string; supplier_name?: string; supplier_gstin?: string; invoice_no?: string; date?: string; total_paise?: number; subtotal_paise?: number; tax_paise?: number; lines: DraftLine[] }
@@ -53,15 +62,22 @@ export function toDraft(db: Db, tenantId: string, result: any): Draft {
   for (const it of doc.Items?.valueArray ?? []) {
     const o = it.valueObject ?? {}; const desc = (val(o.Description) ?? "").toString().replace(/\s+/g, " ").trim(); if (!desc && !o.Amount) continue;
     const code = val(o.ProductCode)?.toString();
-    const line: DraftLine = { description: desc, product_code: code, qty: typeof o.Quantity?.valueNumber === "number" ? o.Quantity.valueNumber : undefined, unit_price_paise: money(o.UnitPrice), amount_paise: money(o.Amount), match: "none" };
+    const line: DraftLine = { description: desc, product_code: code, qty: undefined, unit_price_paise: money(o.UnitPrice), amount_paise: money(o.Amount), match: "none" };
+    // A quantity read off a bill is often the HSN code or a price by mistake. Keep it only when it looks like a quantity,
+    // and work it out from the amount and the rate when those two agree.
+    const read = typeof o.Quantity?.valueNumber === "number" ? o.Quantity.valueNumber : undefined;
+    const fromMoney = line.amount_paise && line.unit_price_paise ? Math.round(line.amount_paise / line.unit_price_paise) : undefined;
+    if (read != null && read > 0 && read <= 100000 && Number.isInteger(read) && String(read).length < 7) line.qty = read;
+    if (line.qty == null && fromMoney && fromMoney > 0 && fromMoney <= 100000) line.qty = fromMoney;
+    else if (line.qty != null && fromMoney && Math.abs(fromMoney - line.qty) > Math.max(2, line.qty * 0.2)) line.qty = fromMoney;
     const al = aliases.find((a) => a.alias_text.toLowerCase() === desc.toLowerCase());
     const byCode = code ? prods.find((p) => p.sku_code.toLowerCase() === code.toLowerCase()) : undefined;
     let hit = al ? prods.find((p) => p.id === al.product_id) : undefined, how: DraftLine["match"] = al ? "alias" : "none";
     if (!hit && byCode) { hit = byCode; how = "code"; }
-    if (!hit) {   // the product whose name shares the most words with the line, if it shares enough
-      const w = words(desc); let best: any, score = 0;
-      for (const p of prods) { let n = 0; for (const x of p.w) if (w.has(x)) n++; const s = n / Math.max(p.w.size, 1); if (s > score) { score = s; best = p; } }
-      if (best && score >= 0.6) { hit = best; how = "name"; }
+    if (!hit) {   // the product whose name is most like the line, if it is like enough
+      let best: any, score = 0;
+      for (const p of prods) { const s = likeness(desc, p.name); if (s > score) { score = s; best = p; } }
+      if (best && score >= 0.55) { hit = best; how = "name"; }
     }
     if (hit) { line.product_id = hit.id; line.product_name = hit.name; line.match = how; }
     d.lines.push(line);
