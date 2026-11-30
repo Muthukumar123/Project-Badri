@@ -6,7 +6,10 @@ import { Err, Loading, Stepper } from "./ui";
 
 const W = {
   title: { ta: "கொள்முதல்", en: "Buying" },
-  upload: { ta: "பில் / ஆர்டர் படம் அல்லது PDF பதிவேற்று", en: "Upload a bill or order (PDF or photo)" },
+  upload: { ta: "பில் / ஆர்டர் பதிவேற்று", en: "Upload a bill or an order" },
+  chooseFile: { ta: "கோப்பு தேர்ந்தெடு", en: "Choose a file" }, takePhoto: { ta: "பில்லை படம் எடு", en: "Take a photo of the bill" },
+  hint: { ta: "PDF, JPG அல்லது PNG · 4 MB வரை", en: "PDF, JPG or PNG, up to 4 MB" },
+  noPos: { ta: "இன்னும் சப்ளையர் ஆர்டர் இல்லை. \"புதிய ஆர்டர்\" தொட்டு தொடங்குங்கள்.", en: "No supplier orders yet. Tap \"New order\" to start one." },
   reading: { ta: "படிக்கிறது…", en: "Reading the file…" },
   readOff: { ta: "தானியங்கி வாசிப்பு இன்னும் இயங்கவில்லை. கைமுறையாக பதிவு செய்யுங்கள்", en: "Automatic reading is not switched on yet. Enter it by hand" },
   readFail: { ta: "படிக்க முடியவில்லை. கைமுறையாக பதிவு செய்யுங்கள்", en: "Could not read the file. Enter it by hand" },
@@ -33,7 +36,7 @@ export function Purchase() {
   const [draftPo, setDraftPo] = useState<{ supplier_id: string; q: string; qty: Record<string, number> } | null>(null);
   const [addTo, setAddTo] = useState<{ id: string; q: string; qty: Record<string, number> } | null>(null);
   const [payFor, setPayFor] = useState<{ id: string; amount: string; mode: string } | null>(null);
-  const pick = useRef<HTMLInputElement>(null);
+  const pick = useRef<HTMLInputElement>(null); const cam = useRef<HTMLInputElement>(null);
   const msg = (e: unknown) => (e instanceof ApiErr ? e.message : ta ? "முடியவில்லை" : "Could not do that");
   const load = () => {
     api.get<any>("/api/documents/status").then(setStatus).catch(() => undefined);
@@ -75,8 +78,10 @@ export function Purchase() {
       <div className="card">
         <h2><FileUp size={22} aria-hidden /> {L(W.upload)}</h2>
         <input ref={pick} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f, "SupplierInvoice"); e.target.value = ""; }} />
-        <button className="btn go big block" disabled={busy || status?.storage === false} onClick={() => pick.current?.click()}>{busy ? L(W.reading) : L(W.upload)}</button>
-        {status && <div className="muted" style={{ marginTop: 6 }}>{status.ocr ? (ta ? "தானியங்கி வாசிப்பு இயங்குகிறது" : "Automatic reading is on") : L(W.readOff)}</div>}
+        <input ref={cam} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f, "SupplierInvoice"); e.target.value = ""; }} />
+        <button className="btn go big block" disabled={busy || status?.storage === false} onClick={() => cam.current?.click()}>{busy ? L(W.reading) : L(W.takePhoto)}</button>
+        <button className="btn ghost block" style={{ marginTop: 8 }} disabled={busy || status?.storage === false} onClick={() => pick.current?.click()}>{L(W.chooseFile)}</button>
+        <div className="muted" style={{ marginTop: 8 }}>{L(W.hint)}{status ? ` · ${status.ocr ? (ta ? "தானாக படிக்கும்" : "read for you automatically") : L(W.readOff)}` : ""}</div>
       </div>
       {open && <div className="card"><h2>{L(W.draft)}</h2>
         <a className="linkbtn" href={`/api/documents/${open.id}/file`} target="_blank" rel="noreferrer">{L(W.view)}: {open.filename}</a>
@@ -100,6 +105,7 @@ export function Purchase() {
 
       <div className="card"><h2><FileText size={22} aria-hidden /> {L(W.pos)}</h2>
         {!draftPo && <button className="btn block" onClick={() => setDraftPo({ supplier_id: sups[0]?.id ?? "", q: "", qty: {} })}><Plus size={18} aria-hidden /> {L(W.newPo)}</button>}
+        {!draftPo && !pos.length && <div className="muted" style={{ marginTop: 8 }}>{L(W.noPos)}</div>}
         {draftPo && <div>
           <label className="f">{L(W.supplier)}<select value={draftPo.supplier_id} onChange={(e) => setDraftPo({ ...draftPo, supplier_id: e.target.value })}>{sups.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <input placeholder={L(W.search)} value={draftPo.q} onChange={(e) => setDraftPo({ ...draftPo, q: e.target.value })} />
