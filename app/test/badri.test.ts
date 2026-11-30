@@ -246,3 +246,20 @@ test("The bell, credit-limit alert, goods return into stock, dashboard, printabl
   assert.equal(readdirSync(join(dir, "backup")).length, 7);
   const Better = (await import("better-sqlite3")).default; const copy = new Better(last, { readonly: true }); assert.equal((copy.prepare("SELECT COUNT(*) n FROM sales_invoice").get() as any).n, 1); copy.close();
 });
+
+test("Opening stock from the supplier bills is entered once, with real batches, expiry dates and what is owed to each supplier", async () => {
+  const { db, app } = await setup();
+  await loadBadri(app, db, SPEC);
+  const { loadBadriStock } = await import("../src/badriStock.js");
+  await loadBadriStock(app, db, "x".repeat(40)); await loadBadriStock(app, db, "x".repeat(40));   // the second run changes nothing
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM purchase_invoice").get() as any).n, 3);
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM product").get() as any).n, 31);
+  const pieces = (sku: string) => (db.prepare("SELECT COALESCE(SUM(s.qty_pcs),0) n FROM v_stock_on_hand s JOIN product p ON p.id=s.product_id WHERE p.sku_code=? AND s.bucket='Saleable'").get(sku) as any).n as number;
+  assert.equal(pieces("PA01"), 120); assert.equal(pieces("PA07"), 90, "30 bought + 60 free"); assert.equal(pieces("MH10"), 736); assert.equal(pieces("MH19"), 200);
+  // the bill's own taxable values, so the totals match the paper (PA A000770 taxable 55,215.74; Maha ME0398 taxable 14,372.56 + 9,294.57)
+  const tx = (no: string) => (db.prepare("SELECT taxable_paise n FROM purchase_invoice WHERE invoice_no=?").get(no) as any).n as number;
+  assert.equal(tx("A000770"), 5521574); assert.equal(tx("ME0398"), 1437256 + 929457);
+  const owner = await login(app, "owner", "Xk39mtq7", BADRI);
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM stock_batch WHERE expiry_date IS NOT NULL").get() as any).n, 18, "real expiry dates are on file");
+  assert.equal((await owner.get("/api/reports/purchases_by_supplier")).rows.length, 2);
+});
