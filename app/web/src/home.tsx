@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ClipboardCheck, HandCoins, PackagePlus, ThumbsDown, Wallet } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, HandCoins, PackagePlus, ThumbsDown, TrendingUp, Wallet } from "lucide-react";
 import { api, ApiErr, rupees } from "./api";
 import { useLang } from "./i18n";
 import { Err, Loading } from "./ui";
+import { AnimatedNumber, BarChart, DonutChart, SparkLine, AgeingBars } from "./charts";
 
 const W = {
   sales: { ta: "இன்றைய விற்பனை", en: "Sales today" }, bills: { ta: "பில்கள்", en: "bills" }, collected: { ta: "இன்றைய வசூல்", en: "Collected today" }, cash: { ta: "ரொக்கம்", en: "cash" },
@@ -11,33 +12,136 @@ const W = {
   orders: { ta: "கடை ஆர்டர்கள் உறுதி செய்ய", en: "Shop orders to confirm" }, handovers: { ta: "பண ஒப்படைப்பு சரிபார்க்க", en: "Cash handovers to check" },
   cn: { ta: "திரும்பல் / கிரெடிட் கோரிக்கை", en: "Returns and credit requests" }, upi: { ta: "UPI பணம் சரிபார்க்க", en: "UPI payments to check" }, bad: { ta: "கடை புகார்கள் (7 நாள்)", en: "Shop complaints (7 days)" },
   exp: { ta: "30 நாளில் காலாவதியாகும் பேட்ச்", en: "Batches expiring within 30 days" }, week: { ta: "கடந்த 7 நாள் விற்பனை", en: "Sales, last 7 days" },
+  collMode: { ta: "வசூல் முறை வாரியாக", en: "Collections by mode" }, ageing: { ta: "பாக்கி வயது வாரியாக", en: "Dues ageing" },
+  trend: { ta: "30 நாள் விற்பனை போக்கு", en: "30-day sales trend" },
 };
 
-/** The owner's first screen: today in rupees, what waits for a decision, and what needs a look. */
+const paseToLakhStr = (p: number) => p >= 10000000 ? (p / 10000000).toFixed(1) + "L" : p >= 100000 ? (p / 100000).toFixed(1) + "K" : (p / 100).toFixed(0);
+
+/** The owner's first screen: today in rupees, what waits for a decision, charts and insights. */
 export function Home() {
   const [lang] = useLang(); const ta = lang === "ta"; const L = (x: { ta: string; en: string }) => (ta ? x.ta : x.en);
-  const [d, setD] = useState<any>(null); const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api.get<any>("/api/dashboard").then(setD).catch((e) => setErr(e instanceof ApiErr ? e.message : "Could not load")); }, []);
+  const [d, setD] = useState<any>(null); const [charts, setCharts] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api.get<any>("/api/dashboard").then(setD).catch((e) => setErr(e instanceof ApiErr ? e.message : "Could not load"));
+    api.get<any>("/api/dashboard/charts").then(setCharts).catch(() => {/* charts are optional */});
+  }, []);
   if (err) return <div className="page"><Err msg={err} /></div>;
   if (!d) return <div className="page"><Loading /></div>;
+
   const items: [string, number, any, string][] = [
     [L(W.orders), d.waiting.new_orders, PackagePlus, "#/orders"], [L(W.handovers), d.waiting.handovers, HandCoins, "#/approvals"], [L(W.cn), d.waiting.credit_notes, ClipboardCheck, "#/approvals"],
     [L(W.upi), d.waiting.upi_to_check, Wallet, "#/approvals"], [L(W.bad), d.waiting.shop_complaints, ThumbsDown, "#/approvals"], [L(W.exp), d.expiring_30, AlertTriangle, "#/reports"],
   ];
-  const open = items.filter((i) => i[1] > 0); const max = Math.max(1, ...d.week.map((x: any) => x.paise));
+  const open = items.filter((i) => i[1] > 0);
+
+  // Sparkline data from the week array
+  const weekPaise = d.week.map((x: any) => x.paise / 100);
+
+  // 7-day bar chart data
+  const weekBars = d.week.map((x: any) => ({
+    label: x.d.slice(8, 10) + "/" + x.d.slice(5, 7),
+    value: x.paise / 100,
+  }));
+
+  // Collection mode donut data
+  const modeData = charts?.collection_modes?.map((m: any) => ({ label: m.mode, value: m.count })) ?? [];
+
+  // Ageing data
+  const ageData = charts ? [
+    { label: ta ? "இன்னும் காலம்" : "Not due", value: charts.ageing.current },
+    { label: ta ? "1-30 நாள்" : "1-30 days", value: charts.ageing.d1_30 },
+    { label: ta ? "31-60 நாள்" : "31-60 days", value: charts.ageing.d31_60 },
+    { label: ta ? "60+ நாள்" : "60+ days", value: charts.ageing.d61 },
+  ].filter((a) => a.value > 0) : [];
+
+  // 30-day trend bar chart
+  const trend30 = charts?.trend30?.map((x: any) => ({
+    label: x.d.slice(8, 10),
+    value: x.paise / 100,
+    color: "#2563EB",
+  })) ?? [];
+
   return (
     <div className="page">
+      {/* ---- Stat tiles with animated numbers & sparklines ---- */}
       <div className="grid2">
-        <div className="card"><div className="muted">{L(W.sales)}</div><div className="num" style={{ fontSize: 28 }}>{rupees(d.sales_paise)}</div><div className="muted">{d.bills} {L(W.bills)}</div></div>
-        <div className="card"><div className="muted">{L(W.collected)}</div><div className="num" style={{ fontSize: 28 }}>{rupees(d.collected_paise)}</div><div className="muted">{rupees(d.collected_cash_paise)} {L(W.cash)}</div></div>
-        <div className="card"><div className="muted">{L(W.dues)}</div><div className="num" style={{ fontSize: 28 }}>{rupees(d.dues_paise)}</div></div>
-        <div className="card"><div className="muted">{L(W.overdue)}</div><div className="num" style={{ fontSize: 28, color: d.overdue_paise > 0 ? "#B91C1C" : undefined }}>{rupees(d.overdue_paise)}</div><div className="muted">{d.overdue_shops} {L(W.shops)}</div></div>
+        <div className="card stat-tile">
+          <div className="muted">{L(W.sales)}</div>
+          <div className="num" style={{ fontSize: 28 }}>₹<AnimatedNumber value={Math.round(d.sales_paise / 100)} /></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span className="muted">{d.bills} {L(W.bills)}</span>
+            {weekPaise.length > 1 && <SparkLine data={weekPaise} color="#2563EB" />}
+          </div>
+        </div>
+        <div className="card stat-tile">
+          <div className="muted">{L(W.collected)}</div>
+          <div className="num" style={{ fontSize: 28 }}>₹<AnimatedNumber value={Math.round(d.collected_paise / 100)} /></div>
+          <div className="muted">{rupees(d.collected_cash_paise)} {L(W.cash)}</div>
+        </div>
+        <div className="card stat-tile">
+          <div className="muted">{L(W.dues)}</div>
+          <div className="num" style={{ fontSize: 28 }}>₹<AnimatedNumber value={Math.round(d.dues_paise / 100)} /></div>
+        </div>
+        <div className="card stat-tile">
+          <div className="muted">{L(W.overdue)}</div>
+          <div className="num" style={{ fontSize: 28, color: d.overdue_paise > 0 ? "#B91C1C" : undefined }}>₹<AnimatedNumber value={Math.round(d.overdue_paise / 100)} /></div>
+          <div className="muted">{d.overdue_shops} {L(W.shops)}</div>
+        </div>
       </div>
-      <div className="card"><b>{L(W.waiting)}</b>
+
+      {/* ---- Action items ---- */}
+      <div className="card">
+        <b>{L(W.waiting)}</b>
         {!open.length && <div className="muted" style={{ marginTop: 6 }}>✔ {L(W.nothing)}</div>}
-        {open.map(([label, n, I, to]) => <button key={label} className="row linkrow" style={{ width: "100%", marginTop: 8, textAlign: "left", background: "none", border: 0, padding: 0 }} onClick={() => { location.hash = to; }}><I size={22} aria-hidden /><span className="grow">{label}</span><span className="pill stop">{n}</span></button>)}</div>
-      {d.week.length > 0 && <div className="card"><b>{L(W.week)}</b>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 90, marginTop: 8 }}>{d.week.map((x: any) => <div key={x.d} title={`${x.d}: ${rupees(x.paise)}`} style={{ flex: 1, height: `${Math.max(6, (x.paise / max) * 100)}%`, background: "#1E40AF", borderRadius: 4 }} />)}</div></div>}
+        {open.map(([label, n, I, to]) => (
+          <button key={label} className="row linkrow" style={{ width: "100%", marginTop: 8, textAlign: "left", background: "none", border: 0, padding: 0 }} onClick={() => { location.hash = to; }}>
+            <I size={22} aria-hidden /><span className="grow">{label}</span><span className="pill stop">{n}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* ---- 7-day sales bar chart ---- */}
+      {weekBars.length > 0 && (
+        <div className="card">
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            <TrendingUp size={18} color="#2563EB" />
+            <b>{L(W.week)}</b>
+          </div>
+          <BarChart data={weekBars} height={130} formatValue={(v) => "₹" + paseToLakhStr(v * 100)} />
+        </div>
+      )}
+
+      {/* ---- Charts row: donut + ageing ---- */}
+      {charts && (
+        <div className="grid2">
+          {modeData.length > 0 && (
+            <div className="card">
+              <b style={{ fontSize: 13 }}>{L(W.collMode)}</b>
+              <div style={{ marginTop: 8 }}>
+                <DonutChart data={modeData} size={120} thickness={20} />
+              </div>
+            </div>
+          )}
+          {ageData.length > 0 && (
+            <div className="card">
+              <b style={{ fontSize: 13 }}>{L(W.ageing)}</b>
+              <div style={{ marginTop: 8 }}>
+                <AgeingBars data={ageData} formatValue={(v) => "₹" + paseToLakhStr(v)} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---- 30-day trend ---- */}
+      {trend30.length > 2 && (
+        <div className="card">
+          <b>{L(W.trend)}</b>
+          <BarChart data={trend30} height={100} showValues={false} />
+        </div>
+      )}
     </div>
   );
 }

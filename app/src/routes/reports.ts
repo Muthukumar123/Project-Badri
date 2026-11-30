@@ -136,6 +136,67 @@ export function reportRoutes(app: FastifyInstance) {
     };
   });
 
+  /** Extended dashboard data: collection-mode split, ageing summary, 30-day trend. */
+  app.get("/api/dashboard/charts", async (req) => {
+    const c = ctxOf(req); need(c, "report.view");
+    const t = c.tenantId, today = todayIST();
+
+    // Collection mode donut
+    const modes = c.db.prepare(`SELECT mode, COUNT(*) count, SUM(amount_paise) total_paise FROM receipt
+      WHERE tenant_id=? AND status NOT IN ('Failed','Cancelled','Reversed') AND business_date BETWEEN ? AND ?
+      GROUP BY mode ORDER BY total_paise DESC`).all(t, addDays(today, -29), today) as { mode: string; count: number; total_paise: number }[];
+
+    // Ageing summary buckets
+    const ageing = c.db.prepare(`SELECT
+        SUM(CASE WHEN d<=0 THEN b ELSE 0 END) current_paise,
+        SUM(CASE WHEN d BETWEEN 1 AND 30 THEN b ELSE 0 END) d1_30_paise,
+        SUM(CASE WHEN d BETWEEN 31 AND 60 THEN b ELSE 0 END) d31_60_paise,
+        SUM(CASE WHEN d>60 THEN b ELSE 0 END) d61_paise
+      FROM (SELECT balance_paise b, CAST(julianday(?)-julianday(due_date) AS INTEGER) d
+            FROM v_invoice_balance WHERE tenant_id=? AND balance_paise>0)`).get(today, t) as any ?? {};
+
+    // 30-day sales trend
+    const trend30 = c.db.prepare(`SELECT bill_date d, SUM(total_paise) paise FROM sales_invoice
+      WHERE tenant_id=? AND bill_date>? AND status<>'Cancelled'
+      GROUP BY bill_date ORDER BY bill_date`).all(t, addDays(today, -30)) as { d: string; paise: number }[];
+
+    return {
+      collection_modes: modes,
+      ageing: {
+        current: ageing.current_paise ?? 0,
+        d1_30: ageing.d1_30_paise ?? 0,
+        d31_60: ageing.d31_60_paise ?? 0,
+        d61: ageing.d61_paise ?? 0,
+      },
+      trend30,
+    };
+  });
+
+  /** Shop locations for the map view. */
+  app.get("/api/shops/map", async (req) => {
+    const c = ctxOf(req); need(c, "report.view");
+    const q = req.query as { beat_id?: string };
+    const args: unknown[] = [c.tenantId]; let w = "";
+    if (q.beat_id) { w = " AND r.beat_id=?"; args.push(q.beat_id); }
+    return c.db.prepare(`SELECT r.id, r.name, r.name_ta, r.village, r.latitude lat, r.longitude lng,
+      COALESCE((SELECT SUM(balance_paise) FROM v_invoice_balance WHERE retailer_id=r.id AND tenant_id=r.tenant_id AND balance_paise>0),0) balance_paise
+      FROM retailer r WHERE r.tenant_id=? AND r.status='Active'${w} ORDER BY r.beat_seq, r.name`).all(...args);
+  });
+
+  /** Delivery route stops for a given date and optionally a salesman. */
+  app.get("/api/delivery/route", async (req) => {
+    const c = ctxOf(req); need(c, "report.view");
+    const q = req.query as { date?: string; salesman_id?: string };
+    const today = todayIST();
+    const date = q.date ?? today;
+    const args: unknown[] = [c.tenantId, date]; let w = "";
+    if (q.salesman_id) { w = " AND v.assigned_to=?"; args.push(q.salesman_id); }
+    return c.db.prepare(`SELECT v.id, r.name, r.name_ta, r.village, r.latitude lat, r.longitude lng,
+      COALESCE(v.seq, 999) sequence, v.status
+      FROM retailer_visit v JOIN retailer r ON r.id=v.retailer_id
+      WHERE v.tenant_id=? AND v.visit_date=?${w} ORDER BY v.seq, r.name`).all(...args);
+  });
+
   const visible = (c: Ctx) => DEFS.filter((d) => can(c, "report.view") || (d.ownOk && can(c, "report.own_only")));
   app.get("/api/reports", async (req) => { const c = ctxOf(req); return visible(c).map(({ code, title, ta, group }) => ({ code, title, ta, group })); });
 
