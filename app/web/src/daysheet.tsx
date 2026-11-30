@@ -62,7 +62,7 @@ export function DaySheet({ mine, meId }: { mine: boolean; meId: string }) {
         <div className="muted" style={{ marginBottom: 8 }}>{L(W.hint)}</div>
         <input ref={cam} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
         <input ref={pick} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
-        <button className="btn go big block" disabled={busy} onClick={() => cam.current?.click()}><Camera size={26} aria-hidden /> {busy ? L(W.reading) : L(W.photo)}</button>
+        <button className="btn big block" disabled={busy} onClick={() => cam.current?.click()}><Camera size={26} aria-hidden /> {busy ? L(W.reading) : L(W.photo)}</button>
         <button className="btn ghost block" style={{ marginTop: 8 }} disabled={busy} onClick={() => pick.current?.click()}><FileUp size={20} aria-hidden /> {L(W.file)}</button>
         <div className="muted" style={{ marginTop: 8 }}>{L(W.twice)}</div></>}
       {rows && <>

@@ -130,7 +130,11 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
   return (
     <div className={`app portal ${simple ? "simple" : ""}`}>
-      <Top title={title} sub={who} right={<><Bell base="/api/inbox" /><button aria-label={t("howItWorks")} title={t("howItWorks")} onClick={() => setTour(true)}><HelpCircle size={20} aria-hidden /></button><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
+      <Top title={title} sub={who} right={<Bell base="/api/inbox" />} menu={[
+        { label: t("howItWorks"), icon: HelpCircle, on: () => setTour(true) },
+        { label: t("changePassword"), icon: KeyRound, on: () => go("#/password") },
+        { label: t("signOut"), icon: LogOut, on: async () => { try { await api.post("/api/auth/logout"); } catch { /* the session ends either way */ } onOut(); } },
+      ]} />
       {tour && <Tour roles={me.roles} onDone={closeTour} />}
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}

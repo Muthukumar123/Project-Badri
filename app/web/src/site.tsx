@@ -73,7 +73,7 @@ export function Site() {
   return (
     <div className="ws">
       <header className="ws-nav"><div className="ws-wrap ws-navin">
-        <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#4A2300" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
+        <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#1E3A8A" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
         <nav aria-label="sections"><a href="#features">{c("features")}</a><a href="#roles">{c("roles")}</a><a href="#day">{c("day")}</a><a href="#help">{lang === "ta" ? "உதவி" : "Help"}</a><a href="#next">{c("next")}</a></nav>
         <button className="ws-lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
         <button className="ws-btn ws-small" onClick={open}>{c("signIn")}</button>

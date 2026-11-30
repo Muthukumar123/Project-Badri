@@ -24,7 +24,7 @@ export function PayPage({ token }: { token: string }) {
     <div className="app">
       <div className="hero">
         <button className="lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
-        <div className="brandrow"><LogoMark size={56} tile="#4A2300" /><div className="bname">{info?.business ?? brand.name}<small style={{ letterSpacing: 0, textTransform: "none" }}>{brand.name} · {brand.nameTa}</small></div></div>
+        <div className="brandrow"><LogoMark size={56} tile="#1E3A8A" /><div className="bname">{info?.business ?? brand.name}<small style={{ letterSpacing: 0, textTransform: "none" }}>{brand.name} · {brand.nameTa}</small></div></div>
       </div>
       <div className="sheet">
         <Err msg={err} />{!info && !err && <Loading />}

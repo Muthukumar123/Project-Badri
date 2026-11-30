@@ -31,13 +31,13 @@ export function Home() {
         <div className="card"><div className="muted">{L(W.sales)}</div><div className="num" style={{ fontSize: 28 }}>{rupees(d.sales_paise)}</div><div className="muted">{d.bills} {L(W.bills)}</div></div>
         <div className="card"><div className="muted">{L(W.collected)}</div><div className="num" style={{ fontSize: 28 }}>{rupees(d.collected_paise)}</div><div className="muted">{rupees(d.collected_cash_paise)} {L(W.cash)}</div></div>
         <div className="card"><div className="muted">{L(W.dues)}</div><div className="num" style={{ fontSize: 28 }}>{rupees(d.dues_paise)}</div></div>
-        <div className="card"><div className="muted">{L(W.overdue)}</div><div className="num" style={{ fontSize: 28, color: d.overdue_paise > 0 ? "#B00020" : undefined }}>{rupees(d.overdue_paise)}</div><div className="muted">{d.overdue_shops} {L(W.shops)}</div></div>
+        <div className="card"><div className="muted">{L(W.overdue)}</div><div className="num" style={{ fontSize: 28, color: d.overdue_paise > 0 ? "#B91C1C" : undefined }}>{rupees(d.overdue_paise)}</div><div className="muted">{d.overdue_shops} {L(W.shops)}</div></div>
       </div>
       <div className="card"><b>{L(W.waiting)}</b>
         {!open.length && <div className="muted" style={{ marginTop: 6 }}>✔ {L(W.nothing)}</div>}
         {open.map(([label, n, I, to]) => <button key={label} className="row linkrow" style={{ width: "100%", marginTop: 8, textAlign: "left", background: "none", border: 0, padding: 0 }} onClick={() => { location.hash = to; }}><I size={22} aria-hidden /><span className="grow">{label}</span><span className="pill stop">{n}</span></button>)}</div>
       {d.week.length > 0 && <div className="card"><b>{L(W.week)}</b>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 90, marginTop: 8 }}>{d.week.map((x: any) => <div key={x.d} title={`${x.d}: ${rupees(x.paise)}`} style={{ flex: 1, height: `${Math.max(6, (x.paise / max) * 100)}%`, background: "#D98A00", borderRadius: 4 }} />)}</div></div>}
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 90, marginTop: 8 }}>{d.week.map((x: any) => <div key={x.d} title={`${x.d}: ${rupees(x.paise)}`} style={{ flex: 1, height: `${Math.max(6, (x.paise / max) * 100)}%`, background: "#1E40AF", borderRadius: 4 }} />)}</div></div>}
     </div>
   );
 }

@@ -79,7 +79,7 @@ export function Purchase() {
         <h2><FileUp size={22} aria-hidden /> {L(W.upload)}</h2>
         <input ref={pick} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f, "SupplierInvoice"); e.target.value = ""; }} />
         <input ref={cam} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f, "SupplierInvoice"); e.target.value = ""; }} />
-        <button className="btn go big block" disabled={busy || status?.storage === false} onClick={() => cam.current?.click()}>{busy ? L(W.reading) : L(W.takePhoto)}</button>
+        <button className="btn big block" disabled={busy || status?.storage === false} onClick={() => cam.current?.click()}>{busy ? L(W.reading) : L(W.takePhoto)}</button>
         <button className="btn ghost block" style={{ marginTop: 8 }} disabled={busy || status?.storage === false} onClick={() => pick.current?.click()}>{L(W.chooseFile)}</button>
         <div className="muted" style={{ marginTop: 8 }}>{L(W.hint)}{status ? ` · ${status.ocr ? (ta ? "தானாக படிக்கும்" : "read for you automatically") : L(W.readOff)}` : ""}</div>
       </div>
@@ -113,7 +113,7 @@ export function Purchase() {
             <Stepper value={draftPo.qty[p.id] ?? 0} onChange={(n) => setDraftPo({ ...draftPo, qty: { ...draftPo.qty, [p.id]: n } })} /></div>)}
           <button className="btn go block" style={{ marginTop: 8 }} disabled={busy || !draftPo.supplier_id || !Object.values(draftPo.qty).some((n) => n > 0)} onClick={makePo}>{L(W.save)}</button>
         </div>}
-        {pos.map((o) => <div key={o.id} style={{ marginTop: 12, borderTop: "1px solid #F1DFB5", paddingTop: 8 }}>
+        {pos.map((o) => <div key={o.id} style={{ marginTop: 12, borderTop: "1px solid #E2E8F0", paddingTop: 8 }}>
           <div className="row"><div className="grow"><b>{o.po_no}</b> · {o.supplier}<div className="muted">{fmtDate(o.order_date)} · {o.status}</div></div></div>
           {o.lines.map((l: any, i: number) => <div key={i} className="row muted" style={{ marginTop: 2 }}><span className="grow">{l.name}</span><b>{l.qty_pcs}</b></div>)}
           {o.status === "Draft" && <div className="row" style={{ gap: 8, marginTop: 6 }}>

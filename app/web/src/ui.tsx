@@ -1,19 +1,30 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Delete, WifiOff } from "lucide-react";
+import { Delete, WifiOff, Languages, MoreVertical } from "lucide-react";
 import { useLang, setLang, useT } from "./i18n";
 import { LogoMark } from "./Logo";
 
-export function Top({ title, sub, left, right }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode }) {
-  const [lang] = useLang();
+/**
+ * The bar at the top. Only the two things a person reaches for often stay in sight — the bell and the menu —
+ * so the business name has room to be read on a small phone instead of being cut to "Ba...".
+ * Everything else lives behind the menu button.
+ */
+export function Top({ title, sub, left, right, menu }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode; menu?: MenuItem[] }) {
+  const [lang] = useLang(); const [open, setOpen] = useState(false);
+  const items: MenuItem[] = [{ label: lang === "ta" ? "English" : "தமிழ்", icon: Languages, on: () => setLang(lang === "ta" ? "en" : "ta") }, ...(menu ?? [])];
   return (
     <header className="top">
-      {left ?? <LogoMark size={38} tile="#4A2300" />}
+      {left ?? <LogoMark size={38} tile="#1E3A8A" />}
       <div className="who"><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
-      <button aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
       {right}
+      <button aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreVertical size={22} aria-hidden /></button>
+      {open && <>
+        <div className="menushade" onClick={() => setOpen(false)} />
+        <div className="topmenu" role="menu">{items.map((m) => { const I = m.icon; return (
+          <button key={m.label} role="menuitem" onClick={() => { setOpen(false); m.on(); }}><I size={20} aria-hidden /> {m.label}</button>); })}</div></>}
     </header>
   );
 }
+export interface MenuItem { label: string; icon: any; on: () => void }
 
 /** Warns, in the open, when the phone has lost its internet: money screens cannot save without it. */
 export function OfflineBar() {

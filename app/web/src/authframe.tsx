@@ -22,7 +22,7 @@ export function AuthFrame({ label, onSubmit, children }: { label: string; onSubm
       <div className="hero">
         <div className="coins" aria-hidden />
         <button className="lang" aria-label="Language" onClick={() => setLang(ta ? "en" : "ta")}><Languages size={16} aria-hidden /> {ta ? "EN" : "தமிழ்"}</button>
-        <div className="brandrow"><span className="logoglow"><LogoMark size={68} tile="#4A2300" /></span><div className="bname">{brand.name}<i>{brand.nameTa}</i><small>{label}</small></div></div>
+        <div className="brandrow"><span className="logoglow"><LogoMark size={68} tile="#1E3A8A" /></span><div className="bname">{brand.name}<i>{brand.nameTa}</i><small>{label}</small></div></div>
         <h2 className="headline">{HEAD[k]}</h2>
         <p className="tag">{SUB[k]}</p>
         <ul className="feats">{FEATURES.map((f) => { const I = f.icon; return <li key={f.t.en}><span><I size={20} aria-hidden /></span>{f.t[k]}</li>; })}</ul>
