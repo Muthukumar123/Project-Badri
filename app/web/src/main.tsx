@@ -14,6 +14,7 @@ import { Site } from "./site";
 import { Bell } from "./bell";
 import { Home } from "./home";
 import { Purchase } from "./purchase";
+import { Tour } from "./tour";
 import { Deliver, NewOrders, ProductDetail, OrderScreen, Pack, Receive, Stock } from "./inventory";
 import { ShopPortal } from "./shopportal";
 import { Reports } from "./reports";
@@ -122,11 +123,15 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const active = tabs.find((x) => x.hash.slice(2) === a)?.hash;
   const title = me.business.name;
   const [lang] = useLang();
+  const tourKey = `tour:${me.user.id}`;
+  const [tour, setTour] = useState(() => { try { return localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
+  const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); };
   const who = [lang === "ta" && me.user.display_name_ta ? me.user.display_name_ta : me.user.display_name, me.roles.map((r) => t(("role" + r) as any)).join(", ")].join(" · ");
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
   return (
     <div className={`app portal ${simple ? "simple" : ""}`}>
-      <Top title={title} sub={who} right={<><Bell base="/api/inbox" /><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
+      <Top title={title} sub={who} right={<><Bell base="/api/inbox" /><button aria-label={t("howItWorks")} title={t("howItWorks")} onClick={() => setTour(true)}><HelpCircle size={20} aria-hidden /></button><button aria-label={t("changePassword")} onClick={() => go("#/password")}><KeyRound size={20} aria-hidden /></button><button aria-label={t("signOut")} onClick={async () => { try { await api.post("/api/auth/logout"); } catch { /* already out */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
+      {tour && <Tour roles={me.roles} onDone={closeTour} />}
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
       {body}
