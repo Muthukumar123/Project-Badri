@@ -3,7 +3,7 @@ import { z } from "zod";
 import { audit, bad, ctxOf, need, notFound, type Ctx } from "../core.js";
 import { todayIST, uid } from "../db.js";
 import { assertRetailerInScope } from "../scope.js";
-import { channelStatus, notify, templatesForMeta } from "../notify.js";
+import { channelStatus, notify, templatesForMeta, whatsappText } from "../notify.js";
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,150}\.[^\s@]{2,}$/;
 export const prefIn = z.object({
@@ -80,6 +80,15 @@ export function messageRoutes(app: FastifyInstance) {
     const n = notify(c.db, c.tenantId, "test", uid(), {}, { userIds: [c.userId] }, b.channel);
     if (!n) throw bad("not_queued", b.channel === "Email" ? "Turn on email for yourself and save an address first" : "Turn on WhatsApp for yourself first");
     return { queued: n };
+  });
+
+  /** Send a plain-text WhatsApp message to a phone number. No template needed — works in 24-hour service window. */
+  app.post("/api/messages/test-text", async (req) => {
+    const c = ctxOf(req); need(c, "settings.manage");
+    const b = z.object({ phone: z.string().min(10).max(15), text: z.string().min(1).max(500).default("Naanayam · நாணயம் — test message. If you see this, WhatsApp is working! ✅") }).parse(req.body);
+    const to = "91" + b.phone.replace(/\D/g, "").slice(-10);
+    const ref = await whatsappText(to, b.text);
+    return { sent: true, to, message_id: ref };
   });
 
   /** The texts to register once with Meta (WhatsApp). Approval takes a day or two. */

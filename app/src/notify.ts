@@ -140,11 +140,22 @@ function acsEmail(conn: string, from: string): NonNullable<Providers["email"]> {
 }
 /** WhatsApp Business Cloud API. WHATSAPP_TOKEN is a permanent access token, WHATSAPP_PHONE_ID the sending number's id. */
 function whatsappCloud(token: string, phoneId: string, version: string): NonNullable<Providers["whatsapp"]> {
+  const url = `https://graph.facebook.com/${version}/${phoneId}/messages`;
+  const hdr = { Authorization: `Bearer ${token}` };
   return async ({ to, template, language, params }) => {
     const body = JSON.stringify({ messaging_product: "whatsapp", to, type: "template", template: { name: template, language: { code: language }, components: params.length ? [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] : [] } });
-    const r = await postJson(`https://graph.facebook.com/${version}/${phoneId}/messages`, { Authorization: `Bearer ${token}` }, body);
+    const r = await postJson(url, hdr, body);
     return String(r.messages?.[0]?.id ?? "");
   };
+}
+/** Sends a plain-text WhatsApp message (works within 24-hour service window, no template needed). */
+export async function whatsappText(to: string, text: string): Promise<string> {
+  const env = process.env;
+  if (!env.WHATSAPP_TOKEN || !env.WHATSAPP_PHONE_ID) throw new Error("WhatsApp is not switched on");
+  const ver = env.WHATSAPP_API_VERSION ?? "v21.0";
+  const body = JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: text } });
+  const r = await postJson(`https://graph.facebook.com/${ver}/${env.WHATSAPP_PHONE_ID}/messages`, { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` }, body);
+  return String(r.messages?.[0]?.id ?? "");
 }
 export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Providers {
   const p: Providers = {};
