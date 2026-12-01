@@ -1,4 +1,4 @@
-import { ArrowRight, Boxes, Building2, Camera, ClipboardCheck, ClipboardList, FileText, HandCoins, Languages, LineChart, MessageCircle, PackageCheck, QrCode, ReceiptIndianRupee, RotateCcw, ScanLine, ShieldCheck, Smartphone, Store, Truck, Users, Wallet } from "lucide-react";
+import { ArrowRight, Boxes, Building2, Camera, CheckCircle2, ClipboardCheck, ClipboardList, FileText, HandCoins, Languages, LineChart, Lock, MessageCircle, PackageCheck, QrCode, ReceiptIndianRupee, RotateCcw, ScanLine, ShieldCheck, Smartphone, Store, Truck, Users, Wallet, Zap } from "lucide-react";
 import { useLang, setLang } from "./i18n";
 import { brand } from "./brand";
 import { LogoMark } from "./Logo";
@@ -49,12 +49,12 @@ const DAY: { icon: typeof Store; t: L }[] = [
   { icon: LineChart, t: { ta: "உரிமையாளர் — டாஷ்போர்ட், அறிக்கை, ஒப்புதல், தணிக்கை", en: "Owner — dashboard, reports, approvals, audit" } },
 ];
 
-const ROLES: { who: L; does: L }[] = [
-  { who: { ta: "உரிமையாளர்", en: "Owner" }, does: { ta: "எல்லாவற்றையும் பார்க்கலாம். ஊழியர்களைச் சேர்க்கலாம். ஒப்புதல்கள்.", en: "Sees everything, adds staff, approves." } },
-  { who: { ta: "அலுவலகம்", en: "Office" }, does: { ta: "மேலாளர், கணக்கு, காசாளர், கொள்முதல், கிடங்கு, பேக்கர்: சரக்கு வரவு, இருப்பு, பேக் செய்து பில், பணம் சரிபார்த்தல், பாக்கி.", en: "Manager, accounts, cashier, purchase, warehouse, packer: goods in, stock, packing and billing, verifying money, dues." } },
-  { who: { ta: "களப் பணி", en: "Field" }, does: { ta: "விற்பனை, டெலிவரி, வசூல். தன் தெருவின் கடைகள் மட்டும். குறை/சேதம், பண ஒப்படைப்பு.", en: "Sales, delivery and collection on their own beat only. Shorts and damage, cash handover." } },
-  { who: { ta: "தணிக்கையாளர்", en: "Auditor" }, does: { ta: "பார்க்க மட்டும். எதையும் மாற்ற முடியாது.", en: "View only. Cannot change anything." } },
-  { who: { ta: "கடை (வாங்குபவர்)", en: "Shop (retailer)" }, does: { ta: "ஊழியர் அல்ல. தன் மொபைல் எண் + PIN உடன் /shop-ல் உள்நுழைந்து பாக்கியைப் பார்க்கலாம், ஆர்டர் கேட்கலாம், சரக்கு கிடைத்ததா, பணம் கொடுத்ததா என்று ஆம்/இல்லை சொல்லலாம்.", en: "Not staff. Signs in at /shop with its mobile number and PIN: sees what it owes, asks for goods, and says yes or no to a delivery and a payment." } },
+const ROLES: { icon: typeof Store; who: L; does: L }[] = [
+  { icon: Zap, who: { ta: "உரிமையாளர்", en: "Owner" }, does: { ta: "எல்லாவற்றையும் பார்க்கலாம். ஊழியர்களைச் சேர்க்கலாம். ஒப்புதல்கள்.", en: "Sees everything, adds staff, approves." } },
+  { icon: Building2, who: { ta: "அலுவலகம்", en: "Office" }, does: { ta: "மேலாளர், கணக்கு, காசாளர், கொள்முதல், கிடங்கு, பேக்கர்: சரக்கு வரவு, இருப்பு, பேக் செய்து பில், பணம் சரிபார்த்தல், பாக்கி.", en: "Manager, accounts, cashier, purchase, warehouse, packer: goods in, stock, packing and billing, verifying money, dues." } },
+  { icon: Truck, who: { ta: "களப் பணி", en: "Field" }, does: { ta: "விற்பனை, டெலிவரி, வசூல். தன் தெருவின் கடைகள் மட்டும். குறை/சேதம், பண ஒப்படைப்பு.", en: "Sales, delivery and collection on their own beat only. Shorts and damage, cash handover." } },
+  { icon: ShieldCheck, who: { ta: "தணிக்கையாளர்", en: "Auditor" }, does: { ta: "பார்க்க மட்டும். எதையும் மாற்ற முடியாது.", en: "View only. Cannot change anything." } },
+  { icon: Store, who: { ta: "கடை (வாங்குபவர்)", en: "Shop (retailer)" }, does: { ta: "ஊழியர் அல்ல. தன் மொபைல் எண் + PIN உடன் /shop-ல் உள்நுழைந்து பாக்கியைப் பார்க்கலாம், ஆர்டர் கேட்கலாம், சரக்கு கிடைத்ததா, பணம் கொடுத்ததா என்று ஆம்/இல்லை சொல்லலாம்.", en: "Not staff. Signs in at /shop with its mobile number and PIN: sees what it owes, asks for goods, and says yes or no to a delivery and a payment." } },
 ];
 
 const NEXT: L[] = [
@@ -79,6 +79,17 @@ const COPY = {
   rolesH: { ta: "ஒவ்வொருவருக்கும் தன் பணி", en: "Every person has their own role" },
   rolesT: { ta: "நிறுவனத்தின் உரிமையாளர் ஊழியர்களைச் சேர்த்து ஒவ்வொருவருக்கும் பணி கொடுக்கிறார். உள்ளே வந்ததும் அவரவர் பணிக்கான திரைகள் மட்டுமே தெரியும்.", en: "The owner adds staff and gives each person a role. After signing in, each person sees only the screens for that role." },
   note: { ta: "முன்மாதிரி திரை. உண்மையான கணக்கு அல்ல.", en: "Example screen, not a real account." },
+  featKicker: { ta: "அம்சங்கள்", en: "FEATURES" },
+  roleKicker: { ta: "பணிகள்", en: "WHO USES IT" },
+  dayKicker: { ta: "பணிப்போக்கு", en: "WORKFLOW" },
+  ctaKicker: { ta: "தொடங்குங்கள்", en: "GET STARTED" },
+  nextKicker: { ta: "வரவிருக்கிறது", en: "ROADMAP" },
+  stat1: { ta: "அம்சங்கள்", en: "Features" },
+  stat2: { ta: "பணிகள்", en: "Roles" },
+  stat3: { ta: "படிகள்", en: "Steps in a day" },
+  badge1: { ta: "தமிழ் முதலில்", en: "Tamil first" },
+  badge2: { ta: "போனில் இயங்கும்", en: "Works on phone" },
+  badge3: { ta: "உங்கள் தரவு பாதுகாப்பானது", en: "Your data is safe" },
 };
 
 export function Site() {
@@ -94,34 +105,80 @@ export function Site() {
         <button className="ws-btn ws-small" onClick={open}>{c("signIn")}</button>
       </div></header>
 
+      {/* ---- Hero ---- */}
       <section className="ws-top"><div className="ws-wrap">
-        <h1>{c("h1")}</h1><p>{c("sub")}</p>
+        <h1>{c("h1")}</h1>
+        <p>{c("sub")}</p>
+        <button className="ws-btn" onClick={() => { document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); }}>{c("seeDay")} <ArrowRight size={20} aria-hidden /></button>
+
+        {/* Stats counter */}
+        <div className="ws-stats">
+          <div className="ws-stat"><b>18+</b><span>{c("stat1")}</span></div>
+          <div className="ws-stat"><b>5</b><span>{c("stat2")}</span></div>
+          <div className="ws-stat"><b>8</b><span>{c("stat3")}</span></div>
+        </div>
+
+        {/* Trust badges */}
+        <div className="ws-badges">
+          <div className="ws-badge"><Languages size={16} aria-hidden />{c("badge1")}</div>
+          <div className="ws-badge"><Smartphone size={16} aria-hidden />{c("badge2")}</div>
+          <div className="ws-badge"><Lock size={16} aria-hidden />{c("badge3")}</div>
+        </div>
       </div></section>
 
-      <section id="features" className="ws-wrap ws-features" aria-label={c("features")}>
-        {FEATURES.map((f) => { const I = f.icon; return <article key={f.title.en} className="ws-card"><span className="ws-ico"><I size={26} aria-hidden /></span><h3>{l(f.title)}</h3><p>{l(f.text)}</p></article>; })}
+      {/* ---- Features ---- */}
+      <section id="features" className="ws-wrap">
+        <div style={{ paddingTop: 44 }}><div className="ws-kicker">{c("featKicker")}</div></div>
+        <div className="ws-features">
+          {FEATURES.map((f) => { const I = f.icon; return <article key={f.title.en} className="ws-card"><span className="ws-ico"><I size={26} aria-hidden /></span><h3>{l(f.title)}</h3><p>{l(f.text)}</p></article>; })}
+        </div>
       </section>
 
+      <hr className="ws-divider" />
+
+      {/* ---- Roles ---- */}
       <section id="roles" className="ws-band"><div className="ws-wrap">
+        <div className="ws-kicker">{c("roleKicker")}</div>
         <h2>{c("rolesH")}</h2><p className="ws-lead">{c("rolesT")}</p>
-        <div className="ws-roles">{ROLES.map((r) => <div key={r.who.en} className="ws-role"><b>{l(r.who)}</b><span>{l(r.does)}</span></div>)}</div>
+        <div className="ws-roles">{ROLES.map((r) => { const I = r.icon; return <div key={r.who.en} className="ws-role"><div style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="ws-ico" style={{ width: 40, height: 40, borderRadius: 10 }}><I size={20} aria-hidden /></span><b>{l(r.who)}</b></div><span>{l(r.does)}</span></div>; })}</div>
       </div></section>
 
-      <section id="day" className="ws-wrap" style={{ paddingTop: 44, paddingBottom: 44 }}>
+      {/* ---- Day flow ---- */}
+      <section id="day" className="ws-wrap" style={{ paddingTop: 52, paddingBottom: 52 }}>
+        <div className="ws-kicker">{c("dayKicker")}</div>
         <h2>{c("dayH")}</h2><p className="ws-lead">{c("dayT")}</p>
         <ol className="ws-day">{DAY.map((d, i) => { const I = d.icon; return <li key={i}><span className="ws-n">{i + 1}</span><I size={28} aria-hidden /><b>{l(d.t)}</b></li>; })}</ol>
       </section>
 
-      <section className="ws-wrap ws-for"><div>
-        <h2><Smartphone size={26} aria-hidden /> {c("forH")}</h2><p className="ws-lead">{c("forT")}</p></div>
-        <div className="ws-cta"><div>{c("cta")}</div><button className="ws-btn" onClick={open}>{c("open")} <ArrowRight size={20} aria-hidden /></button><button className="ws-btn ws-small" style={{ marginLeft: 10 }} onClick={openShop}>{lang === "ta" ? "கடைக்காரர் உள்நுழைவு" : "Shop sign-in"}</button></div>
+      <hr className="ws-divider" />
+
+      {/* ---- CTA ---- */}
+      <section className="ws-wrap ws-for">
+        <div>
+          <div className="ws-kicker">{c("ctaKicker")}</div>
+          <h2><Smartphone size={26} aria-hidden /> {c("forH")}</h2>
+          <p className="ws-lead">{c("forT")}</p>
+        </div>
+        <div className="ws-cta">
+          <div>{c("cta")}</div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <button className="ws-btn" onClick={open}>{c("open")} <ArrowRight size={20} aria-hidden /></button>
+            <button className="ws-btn ws-small" style={{ background: "#fff", color: "var(--ws-navy)", border: "1.5px solid var(--ws-gold-light)" }} onClick={openShop}>{lang === "ta" ? "கடைக்காரர் உள்நுழைவு" : "Shop sign-in"}</button>
+          </div>
+        </div>
       </section>
 
+      {/* ---- Help ---- */}
       <Help heading={<h2>{lang === "ta" ? "எப்படிப் பயன்படுத்துவது" : "How to use it"}</h2>} />
 
-      <section id="next" className="ws-wrap ws-next"><h2>{c("nextH")}</h2><p className="ws-lead">{c("nextT")}</p>
-        <ul>{NEXT.map((n, i) => <li key={i}>{l(n)}</li>)}</ul></section>
+      {/* ---- Coming next ---- */}
+      <section id="next" className="ws-wrap ws-next">
+        <div className="ws-kicker">{c("nextKicker")}</div>
+        <h2>{c("nextH")}</h2><p className="ws-lead">{c("nextT")}</p>
+        <ul>{NEXT.map((n, i) => <li key={i}>{l(n)}</li>)}</ul>
+      </section>
 
+      {/* ---- Footer ---- */}
       <footer className="ws-foot"><div className="ws-wrap"><b>{brand.name} · {brand.nameTa}</b> <span>{brand.descriptor}</span><span>© 2026</span></div></footer>
     </div>
   );
