@@ -45,7 +45,7 @@ export function ShopPortal() {
         <label className="f withicon"><span>{L(W.company)}</span><span className="inwrap"><Building2 aria-hidden size={20} /><input autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></span></label>
         <label className="f withicon"><span>{L(W.phone)}</span><span className="inwrap"><Phone aria-hidden size={20} /><input inputMode="numeric" maxLength={10} autoComplete="username" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} /></span></label>
         <label className="f withicon"><span>{L(W.pin)}</span><span className="inwrap"><Lock aria-hidden size={20} /><input inputMode="numeric" type="password" autoComplete="current-password" maxLength={12} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></span></label>
-        <button className="btn block big" style={{ marginTop: 6 }} type="submit" disabled={!company.trim() || phone.length !== 10 || pin.length < 4 || busy}><LogIn aria-hidden /> {L(W.enter)}</button>
+        <button className="btn block big mt-1" type="submit" disabled={!company.trim() || phone.length !== 10 || pin.length < 4 || busy}><LogIn aria-hidden /> {L(W.enter)}</button>
         <div className="altlinks"><a href="/portal"><UserRound size={16} aria-hidden /> {ta ? "பணியாளர் நுழைவு" : "Staff sign-in"}</a><a href="/">← {brand.name}</a></div></AuthFrame>
     );
   }
@@ -66,7 +66,7 @@ export function ShopPortal() {
     const [amt, setAmt] = useState(""); const [err, setErr] = useState<string | null>(null);
     const payNow = async () => { setErr(null); try { const paise = Math.round(Number(amt) * 100); const r = await api.post<{ url: string }>("/api/public/shop/pay", { amount_paise: paise }); location.href = r.url; } catch (e) { setErr(msg(e, ta)); } };
     return (
-      <div className="page"><Err msg={err} /><div className="card"><div className="muted">{L(W.owe)}</div><div className="num" style={{ fontSize: 38 }}>{rupees(st.balance_paise)}</div></div>
+      <div className="page"><Err msg={err} /><div className="card"><div className="muted">{L(W.owe)}</div><div className="num display-xl">{rupees(st.balance_paise)}</div></div>
         {st.balance_paise > 0 && <div className="card"><h2><QrCode aria-hidden size={22} /> {L(W.pay)}</h2><label className="f">{L(W.payAmt)}<input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ""))} placeholder={String(st.balance_paise / 100)} /></label>
           <button className="btn go block" disabled={!(Number(amt) >= 1)} onClick={payNow}>{L(W.payGo)}</button></div>}
         <div className="card"><h2>{L(W.open)}</h2>{st.open.length === 0 && <div className="muted">{L(W.none)}</div>}
@@ -78,19 +78,19 @@ export function ShopPortal() {
   function Say({ path, then }: { path: string; then: () => void }) {
     const [no, setNo] = useState(false); const [note, setNote] = useState(""); const [err, setErr] = useState<string | null>(null);
     const go = async (agreed: boolean) => { setErr(null); try { await api.post(path, { agreed, note: agreed ? undefined : note }); then(); } catch (e) { setErr(msg(e, ta)); } };
-    return (<div><Err msg={err} />{!no ? <div className="row" style={{ gap: 8 }}><button className="btn go grow" onClick={() => go(true)}><ThumbsUp aria-hidden /> {L(W.yes)}</button><button className="btn ghost grow" onClick={() => setNo(true)}><ThumbsDown aria-hidden /> {L(W.no)}</button></div>
+    return (<div><Err msg={err} />{!no ? <div className="row gap-2"><button className="btn go grow" onClick={() => go(true)}><ThumbsUp aria-hidden /> {L(W.yes)}</button><button className="btn ghost grow" onClick={() => setNo(true)}><ThumbsDown aria-hidden /> {L(W.no)}</button></div>
       : <div><label className="f">{L(W.why)}<input value={note} onChange={(e) => setNote(e.target.value)} /></label><button className="btn block" disabled={!note.trim()} onClick={() => go(false)}>{L(W.send)}</button></div>}</div>);
   }
   function Bills({ st, reload }: { st: any; reload: () => void }) {
     return (<div className="page">{st.bills.length === 0 && <div className="card muted">{L(W.none)}</div>}
       {st.bills.map((b: any) => <div className="card" key={b.id}><div className="row"><div className="grow"><b>{b.bill_no.split("/").pop()}</b> · {fmtDate(b.bill_date)}<div className="muted">{b.status}</div></div><b className="num">{rupees(b.total_paise)}</b></div>
-        <a className="linkbtn" style={{ display: "inline-block", marginTop: 6 }} href={`/api/public/shop/bills/${b.id}/print`} target="_blank" rel="noreferrer">🖨 {L(W.print)}</a>
-        {["Delivered", "PartDelivered"].includes(b.status) && (b.confirmed == null ? <div style={{ marginTop: 8 }}><div>{L(W.got)}</div><Say path={`/api/public/shop/bills/${b.id}/confirm`} then={reload} /></div> : <div className="muted" style={{ marginTop: 6 }}>{L(W.said)}: {b.confirmed ? L(W.yes) : L(W.no)}</div>)}</div>)}</div>);
+        <a className="linkbtn mt-1" style={{ display: "inline-block" }} href={`/api/public/shop/bills/${b.id}/print`} target="_blank" rel="noreferrer">🖨 {L(W.print)}</a>
+        {["Delivered", "PartDelivered"].includes(b.status) && (b.confirmed == null ? <div className="mt-2"><div>{L(W.got)}</div><Say path={`/api/public/shop/bills/${b.id}/confirm`} then={reload} /></div> : <div className="muted mt-1">{L(W.said)}: {b.confirmed ? L(W.yes) : L(W.no)}</div>)}</div>)}</div>);
   }
   function Paid({ st, reload }: { st: any; reload: () => void }) {
     return (<div className="page">{st.receipts.length === 0 && <div className="card muted">{L(W.none)}</div>}
       {st.receipts.map((r: any) => <div className="card" key={r.id}><div className="row"><div className="grow"><b>{r.receipt_no ?? ""}</b> · {fmtDate(r.business_date)}<div className="muted">{r.mode}</div></div><b className="num">{rupees(r.amount_paise)}</b></div>
-        {r.confirmed == null ? <div style={{ marginTop: 8 }}><div>{L(W.gave)}</div><Say path={`/api/public/shop/receipts/${r.id}/confirm`} then={reload} /></div> : <div className="muted" style={{ marginTop: 6 }}>{L(W.said)}: {r.confirmed ? L(W.yes) : L(W.no)}</div>}</div>)}</div>);
+        {r.confirmed == null ? <div className="mt-2"><div>{L(W.gave)}</div><Say path={`/api/public/shop/receipts/${r.id}/confirm`} then={reload} /></div> : <div className="muted mt-1">{L(W.said)}: {r.confirmed ? L(W.yes) : L(W.no)}</div>}</div>)}</div>);
   }
   function Order({ reload, done }: { st: any; reload: () => void; done: () => void }) {
     const [prods, setProds] = useState<any[] | null>(null); const [q, setQ] = useState(""); const [qty, setQty] = useState<Record<string, number>>({}); const [note, setNote] = useState(""); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false);
@@ -103,8 +103,8 @@ export function ShopPortal() {
     if (!prods) return <Loading />;
     const list = prods.filter((p) => !q.trim() || `${p.name} ${p.name_ta ?? ""} ${p.brand ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
     return (<div className="page"><Err msg={err} />{ok && <div className="okbox" role="status">{L(W.sent)}</div>}
-      {mine.length > 0 && <details className="card"><summary><b>{L(W.myOrders)}</b></summary>{mine.map((o) => <div key={o.id} style={{ marginTop: 10 }}><div className="row"><b className="grow">{o.order_no.split("/").pop()} · {fmtDate(o.order_date)}</b><span className="pill">{(STAT[o.status] ?? [o.status, o.status])[ta ? 0 : 1]}</span></div>
-        <div className="muted">{o.lines.map((l: any) => `${ta && l.name_ta ? l.name_ta : l.name} × ${l.qty_pcs}`).join(", ")}</div><button className="btn ghost" style={{ marginTop: 4 }} onClick={() => repeat(o)}>{L(W.sameAgain)}</button></div>)}</details>}
+      {mine.length > 0 && <details className="card"><summary><b>{L(W.myOrders)}</b></summary>{mine.map((o) => <div key={o.id} className="mt-3"><div className="row"><b className="grow">{o.order_no.split("/").pop()} · {fmtDate(o.order_date)}</b><span className="pill">{(STAT[o.status] ?? [o.status, o.status])[ta ? 0 : 1]}</span></div>
+        <div className="muted">{o.lines.map((l: any) => `${ta && l.name_ta ? l.name_ta : l.name} × ${l.qty_pcs}`).join(", ")}</div><button className="btn ghost mt-1" onClick={() => repeat(o)}>{L(W.sameAgain)}</button></div>)}</details>}
       <input placeholder={L(W.search)} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
       {list.map((p) => <div className="card row" key={p.id}><div className="grow"><b>{ta && p.name_ta ? p.name_ta : p.name}</b><div className="muted">{p.brand ?? ""} · MRP {rupees(p.mrp_paise)}</div></div><Stepper value={qty[p.id] ?? 0} onChange={(n) => setQty({ ...qty, [p.id]: n })} /></div>)}
       <label className="f">{L(W.note)}<input value={note} onChange={(e) => setNote(e.target.value)} /></label>

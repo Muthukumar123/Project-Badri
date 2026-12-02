@@ -46,6 +46,17 @@ export function BarChart({ data, height = 160, showValues = true, valuePrefix = 
   return (
     <div style={{ overflowX: data.length > 10 ? "auto" : "visible", margin: "8px 0" }}>
       <svg viewBox={`0 0 ${Math.max(totalW, 200)} ${height + 32}`} width="100%" style={{ maxHeight: height + 32, minWidth: totalW }}>
+        <defs>
+          {data.map((d, i) => {
+            const c = d.color ?? SERIES_COLORS[i % SERIES_COLORS.length];
+            return (
+              <linearGradient key={i} id={`bg${i}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={c} stopOpacity={0.95} />
+                <stop offset="100%" stopColor={c} stopOpacity={0.7} />
+              </linearGradient>
+            );
+          })}
+        </defs>
         {/* grid lines */}
         {[0.25, 0.5, 0.75, 1].map((f) => (
           <line key={f} x1={0} x2={totalW} y1={height - height * f + 8} y2={height - height * f + 8} stroke="#E2E8F0" strokeDasharray="4 3" />
@@ -56,12 +67,12 @@ export function BarChart({ data, height = 160, showValues = true, valuePrefix = 
           const y = height - h + 8;
           return (
             <g key={i}>
-              <rect x={x} y={y} width={barW} height={h} rx={Math.min(6, barW / 3)} fill={d.color ?? SERIES_COLORS[i % SERIES_COLORS.length]} opacity={0.9}>
+              <rect x={x} y={y} width={barW} height={h} rx={Math.min(7, barW / 3)} fill={`url(#bg${i})`}>
                 <animate attributeName="height" from="0" to={h} dur="0.6s" fill="freeze" />
                 <animate attributeName="y" from={height + 8} to={y} dur="0.6s" fill="freeze" />
               </rect>
               {showValues && d.value > 0 && (
-                <text x={x + barW / 2} y={y - 4} textAnchor="middle" fontSize={10} fontWeight={600} fill="#334155">{fmt(d.value)}</text>
+                <text x={x + barW / 2} y={y - 5} textAnchor="middle" fontSize={10} fontWeight={700} fill="#334155">{fmt(d.value)}</text>
               )}
               <text x={x + barW / 2} y={height + 24} textAnchor="middle" fontSize={10} fill="#64748B" fontWeight={500}>
                 {d.label.length > 6 ? d.label.slice(0, 5) + "…" : d.label}

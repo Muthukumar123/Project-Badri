@@ -27,16 +27,16 @@ export function Day() {
           <div className="big3">{rupees(sum(() => true))}</div>
         </div>
         <div className="stats">
-          <div className="card stat"><span className="chip go"><BadgeCheck size={20} aria-hidden /></span><span className="muted">{t("clearedHere")}</span><b className="num" style={{ color: "var(--go)" }}>{rupees(sum((x) => x.status === "Cleared"))}</b></div>
-          <div className="card stat"><span className="chip wait"><Clock size={20} aria-hidden /></span><span className="muted">{t("receivedNotCleared")}</span><b className="num" style={{ color: "var(--wait)" }}>{rupees(sum((x) => ["Captured", "InHandover"].includes(x.status)))}</b></div>
+          <div className="card stat"><span className="chip go"><BadgeCheck size={20} aria-hidden /></span><span className="muted">{t("clearedHere")}</span><b className="num text-go">{rupees(sum((x) => x.status === "Cleared"))}</b></div>
+          <div className="card stat"><span className="chip wait"><Clock size={20} aria-hidden /></span><span className="muted">{t("receivedNotCleared")}</span><b className="num text-wait">{rupees(sum((x) => ["Captured", "InHandover"].includes(x.status)))}</b></div>
         </div>
         {d.shops.map((s: any) => (
           <div key={s.visit_id} className="card">
-            <div className="row"><b className="grow name" style={{ fontSize: 18 }}>{s.name_ta || s.name}</b>{s.collected_paise > 0 && <span className={`pill ${s.cleared_paise >= s.collected_paise ? "go" : "wait"}`}>{s.cleared_paise >= s.collected_paise ? <BadgeCheck size={15} aria-hidden /> : <Clock size={15} aria-hidden />}{rupees(s.collected_paise)}</span>}</div>
+            <div className="row"><b className="grow name">{s.name_ta || s.name}</b>{s.collected_paise > 0 && <span className={`pill ${s.cleared_paise >= s.collected_paise ? "go" : "wait"}`}>{s.cleared_paise >= s.collected_paise ? <BadgeCheck size={15} aria-hidden /> : <Clock size={15} aria-hidden />}{rupees(s.collected_paise)}</span>}</div>
             <div className="dayrow">
               <div><span>{t("billed")}</span><b className="num">{rupees(s.billed_paise)}</b></div>
               <div><span>{t("collected")}</span><b className="num">{s.collected_paise ? rupees(s.collected_paise) : "–"}</b></div>
-              <div><span>{t("owes")}</span><b className="num" style={{ color: s.shop_balance_paise > 0 ? "var(--stop)" : undefined }}>{rupees(s.shop_balance_paise)}</b></div>
+              <div><span>{t("owes")}</span><b className={`num${s.shop_balance_paise > 0 ? " text-stop" : ""}`}>{rupees(s.shop_balance_paise)}</b></div>
             </div>
           </div>
         ))}
@@ -85,7 +85,7 @@ export function Approvals() {
       <h2>{t("handoverWaiting")}</h2>
       {hs && !hs.length && <div className="card muted">{t("nothingPending")}</div>}
       {hs?.map((h) => <button key={h.handover_id} className="shop" onClick={() => show(h.handover_id)}><div className="grow"><div className="name">{h.salesman_name}</div><div className="sub">{h.handover_no} · {fmtDate(h.business_date)}</div></div>
-        <div style={{ textAlign: "right" }}><div className="num">{rupees(h.counted_paise)}</div>{h.unexplained_paise !== 0 && <span className="pill stop">{rupees(Math.abs(h.unexplained_paise))}</span>}</div></button>)}
+        <div className="text-right"><div className="num">{rupees(h.counted_paise)}</div>{h.unexplained_paise !== 0 && <span className="pill stop">{rupees(Math.abs(h.unexplained_paise))}</span>}</div></button>)}
       <h2>{t("pendingUpi")}</h2>
       {!upi.length && <div className="card muted">{t("nothingPending")}</div>}
       {upi.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.retailer_name_ta || u.retailer_name}</b><div className="muted">{u.collected_by_name} · {u.business_date}</div></div><span className="num">{rupees(u.amount_paise)}</span>
@@ -106,7 +106,7 @@ export function Dues() {
   return (
     <div className="page"><input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} /><Err msg={err} />{!rows && !err && <Loading />}
       {shown.map((r) => <button key={r.retailer_id} className="shop" onClick={() => go(`#/shop/${r.retailer_id}`)}><div className="grow"><div className="name">{r.name_ta || r.name}</div><div className="sub">{r.village}</div></div>
-        <div style={{ textAlign: "right" }}><div className="num" style={{ color: "var(--stop)" }}>{rupees(r.balance_paise)}</div>{r.pending_paise > 0 && <span className="pill wait">{rupees(r.pending_paise)}</span>}</div></button>)}
+        <div className="text-right"><div className="num text-stop">{rupees(r.balance_paise)}</div>{r.pending_paise > 0 && <span className="pill wait">{rupees(r.pending_paise)}</span>}</div></button>)}
     </div>
   );
 }
@@ -136,7 +136,7 @@ export function Staff({ me }: { me: Me }) {
   const toggle = async (u: any) => { try { await api.patch(`/api/users/${u.id}`, { status: u.status === "Active" ? "Disabled" : "Active" }); load(); } catch (e) { setErr(msg(e)); } };
   return (
     <div className="page"><Err msg={err} />
-      {shown && <div className="okbox"><div>{t("tempPassword")}</div><div className="num" style={{ fontSize: 30 }}>{shown}</div></div>}
+      {shown && <div className="okbox"><div>{t("tempPassword")}</div><div className="num big-num">{shown}</div></div>}
       {me.roles.includes("Owner") && <BusinessCard />}<UpiCard /><MessagesCard /><ImportCard />{me.roles.includes("Owner") && <BackupCard />}
       <div className="card"><h2><UserPlus aria-hidden size={22} /> {t("addStaff")}</h2>
         <label className="f">{t("name")}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
@@ -144,7 +144,7 @@ export function Staff({ me }: { me: Me }) {
         <label className="f">{t("phone")}<input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "") })} /></label>
         <label className="f">{lang === "ta" ? "மின்னஞ்சல் (எச்சரிக்கைகளுக்கும் கடவுச்சொல் மீட்புக்கும்)" : "Email (for alerts and password reset)"}<input type="email" autoCapitalize="none" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label className="f">{t("role")}<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(GROUPS) as Group[]).map((g) => <option key={g} value={g}>{lang === "ta" ? GROUPS[g].ta : GROUPS[g].en}</option>)}</select><span className="muted">{lang === "ta" ? GROUPS[f.role as Group].noteTa : GROUPS[f.role as Group].noteEn}</span></label>
-        <button className="btn go block" style={{ marginTop: 10 }} disabled={f.phone.length !== 10 || !f.name} onClick={add}>{t("save")}</button></div>
+        <button className="btn go block mt-3" disabled={f.phone.length !== 10 || !f.name} onClick={add}>{t("save")}</button></div>
       {!rows && <Loading />}
       {rows?.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.display_name}</b><div className="muted">{u.login_id} · {u.login_phone} · {groupOf(u.roles) === "Owner" ? roleLabel("Owner") : (GROUPS[groupOf(u.roles) as Group]?.[lang === "ta" ? "ta" : "en"] ?? "")}{u.status !== "Active" ? (lang === "ta" ? " · முடக்கம்" : " · disabled") : ""}<br />{u.email ?? (lang === "ta" ? "மின்னஞ்சல் இல்லை" : "no email")}</div></div>
         {u.status === "Disabled" && <span className="pill stop">{t("disable")}</span>}
@@ -166,7 +166,7 @@ function BusinessCard() {
   return (
     <div className="card">
       <h2><Building2 aria-hidden size={22} /> {ta ? "வணிக விவரங்கள்" : "Business details"}</h2>
-      <div className="muted" style={{ marginBottom: 8 }}>{ta ? "இது உங்கள் பில்லில் அச்சாகும்" : "This appears on your printed invoices"}</div>
+      <div className="muted mt-2">{ta ? "இது உங்கள் பில்லில் அச்சாகும்" : "This appears on your printed invoices"}</div>
       <Err msg={err} />
       <label className="f">{ta ? "சட்டப்பூர்வ பெயர்" : "Legal name"}<input value={d.legal_name ?? ""} onChange={(e) => upd("legal_name", e.target.value)} /></label>
       <label className="f">{ta ? "GSTIN" : "GSTIN"}<input value={d.gstin ?? ""} maxLength={15} onChange={(e) => upd("gstin", e.target.value.toUpperCase())} /></label>
@@ -176,7 +176,7 @@ function BusinessCard() {
       <label className="f">{ta ? "வங்கி பெயர்" : "Bank name"}<input value={d.bank_name ?? ""} onChange={(e) => upd("bank_name", e.target.value)} /></label>
       <label className="f">{ta ? "கணக்கு எண்" : "Account number"}<input value={d.bank_account ?? ""} onChange={(e) => upd("bank_account", e.target.value)} /></label>
       <label className="f">{ta ? "IFSC குறியீடு" : "IFSC code"}<input value={d.ifsc ?? ""} maxLength={11} onChange={(e) => upd("ifsc", e.target.value.toUpperCase())} /></label>
-      <button className="btn go block" style={{ marginTop: 10 }} onClick={save}>{saved ? "✔ " : ""}{ta ? "சேமி" : "Save"}</button>
+      <button className="btn go block mt-3" onClick={save}>{saved ? "✔ " : ""}{ta ? "சேமி" : "Save"}</button>
     </div>
   );
 }
@@ -189,7 +189,7 @@ function UpiCard() {
   return (
     <div className="card"><h2><Smartphone aria-hidden size={22} /> {t("upiId")}</h2><div className="muted">{t("upiIdHelp")}</div><Err msg={err} />
       <input value={v} placeholder="name@bank" autoCapitalize="none" onChange={(e) => { setV(e.target.value); setSaved(false); }} aria-label={t("upiId")} />
-      <button className="btn go block" style={{ marginTop: 10 }} disabled={v.trim().length < 5} onClick={save}>{saved ? "✔ " : ""}{t("saveUpi")}</button></div>
+      <button className="btn go block mt-3" disabled={v.trim().length < 5} onClick={save}>{saved ? "✔ " : ""}{t("saveUpi")}</button></div>
   );
 }
 
@@ -199,14 +199,14 @@ function ImportCard() {
   const run = async (dry: boolean) => { setBusy(true); setErr(null); try { setRes(await api.post("/api/import/retailers", { csv: text, dry_run: dry })); } catch (e) { setErr(msg(e)); } finally { setBusy(false); } };
   return (
     <details className="card"><summary><b><Upload aria-hidden size={20} /> {t("importShops")}</b></summary><Err msg={err} />
-      <div className="muted" style={{ margin: "8px 0", overflowWrap: "anywhere" }}>{t("importHelp")}</div>
+      <div className="muted mt-2" style={{ overflowWrap: "anywhere" }}>{t("importHelp")}</div>
       <textarea rows={6} style={{ width: "100%" }} value={text} onChange={(e) => { setText(e.target.value); setRes(null); }} aria-label={t("importShops")} />
-      <div className="grid2" style={{ marginTop: 8 }}><button className="btn orders" disabled={busy || text.length < 5} onClick={() => run(true)}>{t("preview")}</button>
+      <div className="grid2 mt-2"><button className="btn orders" disabled={busy || text.length < 5} onClick={() => run(true)}>{t("preview")}</button>
         <button className="btn go" disabled={busy || !res || !res.dry_run || res.errors > 0 || res.to_add === 0} onClick={() => run(false)}>{t("importSave")}</button></div>
-      {res && <div className={res.saved ? "okbox" : "card"} style={{ marginTop: 8 }}>
+      {res && <div className={`${res.saved ? "okbox" : "card"} mt-2`}>
         <div className="row"><span className="grow">{t("willAdd")}</span><b>{res.to_add}</b></div><div className="row"><span className="grow">{t("skipped")}</span><b>{res.skipped}</b></div>
         <div className="row"><span className="grow">{t("errorsFound")}</span><b>{res.errors}</b></div><div className="row"><span className="grow">{t("openingTotal")}</span><b className="num">{rupees(res.opening_total_paise)}</b></div>
-        {res.results.filter((r: any) => r.status === "error").map((r: any) => <div key={r.line} className="err" style={{ marginTop: 6 }}>{r.line}: {r.name} — {r.message}</div>)}</div>}
+        {res.results.filter((r: any) => r.status === "error").map((r: any) => <div key={r.line} className="err mt-2">{r.line}: {r.name} — {r.message}</div>)}</div>}
     </details>
   );
 }
@@ -218,5 +218,5 @@ function BackupCard() {
   if (!d?.enabled) return null;
   return (<div className="card"><h2>{ta ? "பாதுகாப்பு நகல் (Backup)" : "Backup"}</h2>
     <div className="muted">{d.files[0] ? `${ta ? "கடைசி நகல்" : "Last copy"}: ${new Date(d.files[0].at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : (ta ? "இன்னும் நகல் இல்லை" : "No copy yet")} · {ta ? "ஒவ்வொரு நாளும் தானாக" : "automatic every day, newest 7 kept"}</div>
-    <a className="btn block" style={{ marginTop: 8 }} href="/api/backup/download">{ta ? "இப்போது நகல் எடுத்து பதிவிறக்கு" : "Take a copy now and download"}</a></div>);
+    <a className="btn block mt-2" href="/api/backup/download">{ta ? "இப்போது நகல் எடுத்து பதிவிறக்கு" : "Take a copy now and download"}</a></div>);
 }

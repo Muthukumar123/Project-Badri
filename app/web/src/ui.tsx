@@ -66,10 +66,10 @@ export function Stepper({ value, onChange, step = 1, max = 100000 }: { value: nu
 /** While something loads, the shape of what is coming is shown, so the screen never looks broken or empty. */
 export function Loading({ rows = 3 }: { rows?: number }) {
   const t = useT();
-  return (<div role="status" aria-label={t("loading")}>
-    {Array.from({ length: rows }, (_, i) => <div className="card" key={i} aria-hidden>
-      <div className="skel" style={{ height: 16, width: `${70 - i * 10}%` }} />
-      <div className="skel" style={{ height: 12, width: "45%", marginTop: 10 }} />
+  return (<div role="status" aria-label={t("loading")} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    {Array.from({ length: rows }, (_, i) => <div className="card" key={i} aria-hidden style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="skel" style={{ height: 14, width: `${65 - i * 12}%`, borderRadius: 6 }} />
+      <div className="skel" style={{ height: 10, width: "40%", borderRadius: 5 }} />
     </div>)}
   </div>);
 }

@@ -93,11 +93,11 @@ export function Home() {
 
       {/* ---- Action items ---- */}
       <div className="card">
-        <b>{L(W.waiting)}</b>
-        {!open.length && <div className="muted" style={{ marginTop: 6 }}>✔ {L(W.nothing)}</div>}
+        <h2>{L(W.waiting)}</h2>
+        {!open.length && <div className="muted" style={{ marginTop: 4 }}>✔ {L(W.nothing)}</div>}
         {open.map(([label, n, I, to]) => (
-          <button key={label} className="row linkrow" style={{ width: "100%", marginTop: 8, textAlign: "left", background: "none", border: 0, padding: 0 }} onClick={() => { location.hash = to; }}>
-            <I size={22} aria-hidden /><span className="grow">{label}</span><span className="pill stop">{n}</span>
+          <button key={label} className="linkrow" onClick={() => { location.hash = to; }}>
+            <I size={20} aria-hidden /><span className="grow">{label}</span><span className="pill stop">{n}</span>
           </button>
         ))}
       </div>

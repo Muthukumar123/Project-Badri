@@ -42,7 +42,7 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
       <label className="f withicon"><span>{t("company")}</span><span className="inwrap"><Building2 aria-hidden size={20} /><input name="company" autoComplete="organization" autoCapitalize="words" value={company} onChange={(e) => setCompany(e.target.value)} /></span></label>
       <label className="f withicon"><span>{t("userId")}</span><span className="inwrap"><UserRound aria-hidden size={20} /><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={userId} onChange={(e) => setUserId(e.target.value)} /></span></label>
       <label className="f withicon"><span>{t("pin")}</span><span className="inwrap"><Lock aria-hidden size={20} /><input name="password" type={show ? "text" : "password"} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /><button type="button" className="eye" aria-pressed={show} aria-label={show ? t("hidePwd") : t("showPwd")} onClick={() => setShow(!show)}>{show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}</button></span></label>
-      <button className="btn block big" type="submit" style={{ marginTop: 6 }} disabled={!company.trim() || !userId.trim() || !pw || busy}><LogIn aria-hidden /> {t("enter")}</button>
+      <button className="btn block big mt-1" type="submit" disabled={!company.trim() || !userId.trim() || !pw || busy}><LogIn aria-hidden /> {t("enter")}</button>
       <button type="button" className="linkbtn" onClick={() => setForgot(true)}>{lang === "ta" ? "கடவுச்சொல் மறந்துவிட்டதா?" : "Forgot password?"}</button>
       <div className="altlinks"><a href="/shop"><Store size={16} aria-hidden /> {lang === "ta" ? "கடைக்காரர் நுழைவு" : "Shop sign-in"}</a><a href="/#help"><HelpCircle size={16} aria-hidden /> {lang === "ta" ? "உதவி" : "Help"}</a><a href="/">← {t("backSite")}</a></div>
     </AuthFrame>
@@ -57,7 +57,7 @@ function ChangePassword() {
       <div className="card"><h2><KeyRound aria-hidden size={22} /> {t("changePassword")}</h2>
         <label className="f">{t("oldPassword")}<input type="password" autoComplete="current-password" value={o} onChange={(e) => setO(e.target.value)} /></label>
         <label className="f">{t("newPassword")}<input type="password" autoComplete="new-password" value={n} onChange={(e) => setN(e.target.value)} /><span className="muted">{t("pwdHelp")}</span></label>
-        <button className="btn go block" style={{ marginTop: 10 }} type="submit" disabled={!o || n.length < 6}>{t("save")}</button></div></form>
+        <button className="btn go block mt-3" type="submit" disabled={!o || n.length < 6}>{t("save")}</button></div></form>
   );
 }
 

@@ -91,64 +91,64 @@ export function Purchase() {
         <input ref={pick} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f, "SupplierInvoice"); e.target.value = ""; }} />
         <input ref={cam} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f, "SupplierInvoice"); e.target.value = ""; }} />
         <button className="btn big block" disabled={busy || status?.storage === false} onClick={() => cam.current?.click()}>{busy ? L(W.reading) : L(W.takePhoto)}</button>
-        <button className="btn ghost block" style={{ marginTop: 8 }} disabled={busy || status?.storage === false} onClick={() => pick.current?.click()}>{L(W.chooseFile)}</button>
-        <div className="muted" style={{ marginTop: 8 }}>{L(W.hint)}{status ? ` · ${status.ocr ? (ta ? "தானாக படிக்கும்" : "read for you automatically") : L(W.readOff)}` : ""}</div>
+        <button className="btn ghost block mt-2" disabled={busy || status?.storage === false} onClick={() => pick.current?.click()}>{L(W.chooseFile)}</button>
+        <div className="muted mt-2">{L(W.hint)}{status ? ` · ${status.ocr ? (ta ? "தானாக படிக்கும்" : "read for you automatically") : L(W.readOff)}` : ""}</div>
       </div>
       {open && <div className="card"><h2>{L(W.draft)}</h2>
         <a className="linkbtn" href={`/api/documents/${open.id}/file`} target="_blank" rel="noreferrer">{L(W.view)}: {open.filename}</a>
-        {!open.draft && <div className="muted" style={{ marginTop: 6 }}>{L(W.readOff)}</div>}
-        {open.draft && <div style={{ marginTop: 8 }}>
+        {!open.draft && <div className="muted mt-1">{L(W.readOff)}</div>}
+        {open.draft && <div className="mt-2">
           <div className="row"><span className="grow muted">{L(W.supplier)}</span><b>{open.draft.supplier_name ?? "—"}</b></div>
           <div className="row"><span className="grow muted">Bill</span><b>{open.draft.invoice_no ?? "—"} {open.draft.date ? `· ${open.draft.date}` : ""}</b></div>
           <div className="row"><span className="grow muted">{L(W.amount)}</span><b>{open.draft.total_paise != null ? rupees(open.draft.total_paise) : "—"}</b></div>
           {open.draft.lines.map((l: any, i: number) => <div key={i} className="drow">
             <div className="row"><div className="grow"><b>{l.product_name ?? l.description}</b>
               <div className={l.product_id ? "muted" : "warnline"}>{l.product_id ? `✔ ${L(W.matched)}` : `⚠ ${L(W.unmatched)}`}{l.product_id ? "" : `: ${l.description}`}</div></div>
-              <div style={{ textAlign: "right" }}><div className="num">{l.qty ?? "—"}</div><div className="muted">{l.amount_paise != null ? rupees(l.amount_paise) : ""}</div></div></div>
+              <div className="text-right"><div className="num">{l.qty ?? "—"}</div><div className="muted">{l.amount_paise != null ? rupees(l.amount_paise) : ""}</div></div></div>
             {!l.product_id && <select value="" onChange={(e) => { const p = prods.find((x) => x.id === e.target.value); if (!p) return; const lines = open.draft.lines.map((x: any, k: number) => k === i ? { ...x, product_id: p.id, product_name: p.name, match: "byhand" } : x); setOpen({ ...open, draft: { ...open.draft, lines } }); }}>
               <option value="">{L(W.chooseProduct)}</option>{prods.map((p) => <option key={p.id} value={p.id}>{ta && p.name_ta ? p.name_ta : p.name}</option>)}</select>}
           </div>)}
-          <button className="btn go block" style={{ marginTop: 10 }} onClick={() => { sessionStorage.setItem("ocrDraft", JSON.stringify({ ...open.draft, document_id: open.id })); location.hash = "#/receive"; }}><PackagePlus size={20} aria-hidden /> {L(W.useIt)}</button></div>}
+          <button className="btn go block mt-3" onClick={() => { sessionStorage.setItem("ocrDraft", JSON.stringify({ ...open.draft, document_id: open.id })); location.hash = "#/receive"; }}><PackagePlus size={20} aria-hidden /> {L(W.useIt)}</button></div>}
       </div>}
       {files.length > 0 && <details className="card"><summary><b>{L(W.files)}</b></summary>
-        {files.map((f) => <div key={f.id} className="row" style={{ marginTop: 6 }}><div className="grow"><b>{f.filename}</b><div className="muted">{f.status} · {fmtDate(String(f.uploaded_at).slice(0, 10))}</div></div>
+        {files.map((f) => <div key={f.id} className="row mt-1"><div className="grow"><b>{f.filename}</b><div className="muted">{f.status} · {fmtDate(String(f.uploaded_at).slice(0, 10))}</div></div>
           <button className="linkbtn" onClick={async () => setOpen(await api.get<any>(`/api/documents/${f.id}`))}>{L(W.view)}</button></div>)}</details>}
 
       <div className="card"><h2><FileText size={22} aria-hidden /> {L(W.pos)}</h2>
         {!draftPo && <button className="btn block" onClick={() => setDraftPo({ supplier_id: sups[0]?.id ?? "", q: "", qty: {} })}><Plus size={18} aria-hidden /> {L(W.newPo)}</button>}
-        {!draftPo && !pos.length && <div className="muted" style={{ marginTop: 8 }}>{L(W.noPos)}</div>}
+        {!draftPo && !pos.length && <div className="muted mt-2">{L(W.noPos)}</div>}
         {draftPo && <div>
           <label className="f">{L(W.supplier)}<select value={draftPo.supplier_id} onChange={(e) => setDraftPo({ ...draftPo, supplier_id: e.target.value })}>{sups.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <input placeholder={L(W.search)} value={draftPo.q} onChange={(e) => setDraftPo({ ...draftPo, q: e.target.value })} />
-          {list(draftPo.q).map((p) => <div className="row" key={p.id} style={{ marginTop: 6 }}><span className="grow">{ta && p.name_ta ? p.name_ta : p.name}</span>
+          {list(draftPo.q).map((p) => <div className="row mt-1" key={p.id}><span className="grow">{ta && p.name_ta ? p.name_ta : p.name}</span>
             <Stepper value={draftPo.qty[p.id] ?? 0} onChange={(n) => setDraftPo({ ...draftPo, qty: { ...draftPo.qty, [p.id]: n } })} /></div>)}
-          <button className="btn go block" style={{ marginTop: 8 }} disabled={busy || !draftPo.supplier_id || !Object.values(draftPo.qty).some((n) => n > 0)} onClick={makePo}>{L(W.save)}</button>
+          <button className="btn go block mt-2" disabled={busy || !draftPo.supplier_id || !Object.values(draftPo.qty).some((n) => n > 0)} onClick={makePo}>{L(W.save)}</button>
         </div>}
-        {pos.map((o) => <div key={o.id} style={{ marginTop: 12, borderTop: "1px solid #E2E8F0", paddingTop: 8 }}>
+        {pos.map((o) => <div key={o.id} className="divider">
           <div className="row"><div className="grow"><b>{o.po_no}</b> · {o.supplier}<div className="muted">{fmtDate(o.order_date)} · {o.status}</div></div></div>
-          {o.lines.map((l: any, i: number) => <div key={i} className="row muted" style={{ marginTop: 2 }}><span className="grow">{l.name}</span><b>{l.qty_pcs}</b></div>)}
-          {o.status === "Draft" && <div className="row" style={{ gap: 8, marginTop: 6 }}>
+          {o.lines.map((l: any, i: number) => <div key={i} className="row muted"><span className="grow">{l.name}</span><b>{l.qty_pcs}</b></div>)}
+          {o.status === "Draft" && <div className="row gap-2 mt-1">
             <button className="btn ghost grow" onClick={() => setAddTo(addTo?.id === o.id ? null : { id: o.id, q: "", qty: {} })}><Plus size={18} aria-hidden /> {L(W.addItems)}</button>
             <button className="btn go grow" onClick={() => step(o.id, "Approved")}><CheckCircle2 size={18} aria-hidden /> {L(W.approve)}</button></div>}
-          {o.status === "Approved" && <button className="btn go block" style={{ marginTop: 6 }} onClick={() => step(o.id, "Sent")}><Send size={18} aria-hidden /> {L(W.sent)}</button>}
-          {o.status === "Sent" && <button className="btn ghost block" style={{ marginTop: 6 }} onClick={() => step(o.id, "Closed")}>{L(W.close)}</button>}
-          {addTo && addTo.id === o.id && <div style={{ marginTop: 8 }}>
+          {o.status === "Approved" && <button className="btn go block mt-1" onClick={() => step(o.id, "Sent")}><Send size={18} aria-hidden /> {L(W.sent)}</button>}
+          {o.status === "Sent" && <button className="btn ghost block mt-1" onClick={() => step(o.id, "Closed")}>{L(W.close)}</button>}
+          {addTo && addTo.id === o.id && <div className="mt-2">
             <input placeholder={L(W.search)} value={addTo.q} onChange={(e) => setAddTo({ ...addTo, q: e.target.value })} />
-            {list(addTo.q).map((p) => <div className="row" key={p.id} style={{ marginTop: 6 }}><span className="grow">{ta && p.name_ta ? p.name_ta : p.name}</span>
+            {list(addTo.q).map((p) => <div className="row mt-1" key={p.id}><span className="grow">{ta && p.name_ta ? p.name_ta : p.name}</span>
               <Stepper value={addTo.qty[p.id] ?? 0} onChange={(n) => setAddTo({ ...addTo, qty: { ...addTo.qty, [p.id]: n } })} /></div>)}
-            <button className="btn go block" style={{ marginTop: 8 }} disabled={busy || !Object.values(addTo.qty).some((n) => n > 0)} onClick={addLines}>{L(W.save)}</button></div>}
+            <button className="btn go block mt-2" disabled={busy || !Object.values(addTo.qty).some((n) => n > 0)} onClick={addLines}>{L(W.save)}</button></div>}
         </div>)}
       </div>
 
       <div className="card"><h2><IndianRupee size={22} aria-hidden /> {L(W.bills)}</h2>
         {!bills.length && <div className="muted">{L(W.none)}</div>}
-        {bills.map((b) => <div key={b.id} style={{ marginTop: 10 }}>
+        {bills.map((b) => <div key={b.id} className="mt-3">
           <div className="row"><div className="grow"><b>{b.supplier}</b><div className="muted">{b.invoice_no} · {fmtDate(b.invoice_date)}{b.document_id ? " · 📎" : ""}</div></div>
-            <div style={{ textAlign: "right" }}><div className="num">{rupees(b.total_paise)}</div><div className="muted">{L(W.owed)} {rupees(b.owed_paise)}</div></div></div>
+            <div className="text-right"><div className="num">{rupees(b.total_paise)}</div><div className="muted">{L(W.owed)} {rupees(b.owed_paise)}</div></div></div>
           {b.owed_paise > 0 && (payFor && payFor.id === b.id
             ? <PayBox p={payFor} set={setPayFor} busy={busy} onSave={pay} label={L(W.save)} />
-            : <button className="btn ghost" style={{ marginTop: 6 }} onClick={() => setPayFor({ id: b.id, amount: String(Math.round(b.owed_paise / 100)), mode: "Bank" })}>{L(W.pay)}</button>)}
-          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            : <button className="btn ghost mt-1" onClick={() => setPayFor({ id: b.id, amount: String(Math.round(b.owed_paise / 100)), mode: "Bank" })}>{L(W.pay)}</button>)}
+          <div className="row gap-1 mt-1">
             <button className="linkbtn" onClick={async () => { try { setMatch(await api.get<any>(`/api/purchase-invoices/${b.id}/match`)); } catch (e) { setErr(msg(e)); } }}><ArrowLeftRight size={16} /> {L(W.match3)}</button>
             <button className="linkbtn" onClick={async () => { try { setLedger(await api.get<any>(`/api/suppliers/${b.supplier_id}/ledger`)); } catch (e) { setErr(msg(e)); } }}><Eye size={16} /> {L(W.ledger)}</button>
           </div>
@@ -157,28 +157,28 @@ export function Purchase() {
 
       {/* 3-way match overlay */}
       {match && <div className="card"><h2><ArrowLeftRight size={22} /> {L(W.match3)} — {match.invoice?.invoice_no}</h2>
-        <div style={{ fontWeight: 600, color: match.all_matched ? "#16a34a" : "#ea580c", marginBottom: 8 }}>{match.all_matched ? L(W.allOk) : L(W.mismatch)}</div>
+        <div className={`fw-600 ${match.all_matched ? "text-go" : "text-wait"}`} style={{ marginBottom: 8 }}>{match.all_matched ? L(W.allOk) : L(W.mismatch)}</div>
         <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>{L(W.item)}</th><th>{L(W.ordered)}</th><th>{L(W.billed)}</th><th>{L(W.received)}</th><th></th></tr></thead><tbody>
           {match.rows?.map((r: any, i: number) => <tr key={i} style={{ background: r.fully_matched ? undefined : "#fef2f2" }}>
             <td>{r.product_name}</td><td className="num">{r.ordered_pcs || "—"}</td><td className="num">{r.billed_pcs}</td><td className="num">{r.received_pcs || "—"}{r.damaged_pcs ? ` (${r.damaged_pcs} dmg)` : ""}{r.short_pcs ? ` (${r.short_pcs} short)` : ""}</td>
             <td>{r.fully_matched ? "✔" : "⚠"}</td></tr>)}
         </tbody></table></div>
-        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setMatch(null)}>Close</button>
+        <button className="btn ghost mt-2" onClick={() => setMatch(null)}>Close</button>
       </div>}
 
       {/* Supplier ledger overlay */}
       {ledger && <div className="card"><h2><Eye size={22} /> {L(W.ledger)} — {ledger.supplier?.name}</h2>
         <div className="row" style={{ marginBottom: 8 }}><span className="grow muted">Balance</span><b className="num">{rupees(ledger.balance_paise)}</b></div>
-        {ledger.entries?.map((e: any, i: number) => <div key={i} className="row" style={{ marginTop: 4, fontSize: "0.9em" }}>
+        {ledger.entries?.map((e: any, i: number) => <div key={i} className="row" style={{ fontSize: "0.9em" }}>
           <span className="grow">{fmtDate(e.entry_date)} · {e.entry_type}{e.invoice_no ? ` · ${e.invoice_no}` : ""}{e.pay_no ? ` · ${e.pay_no}` : ""}</span>
-          <span className="num" style={{ color: e.amount_paise > 0 ? "#dc2626" : "#16a34a" }}>{rupees(Math.abs(e.amount_paise))}</span></div>)}
-        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setLedger(null)}>Close</button>
+          <span className={`num ${e.amount_paise > 0 ? "text-stop" : "text-go"}`}>{rupees(Math.abs(e.amount_paise))}</span></div>)}
+        <button className="btn ghost mt-2" onClick={() => setLedger(null)}>Close</button>
       </div>}
 
       {/* Supplier payments list */}
       <details className="card"><summary><b><IndianRupee size={18} /> {L(W.payments)}</b></summary>
-        {!supPays.length && <div className="muted" style={{ marginTop: 6 }}>{L(W.none)}</div>}
-        {supPays.map((p) => <div key={p.id} className="row" style={{ marginTop: 6 }}>
+        {!supPays.length && <div className="muted mt-1">{L(W.none)}</div>}
+        {supPays.map((p) => <div key={p.id} className="row mt-1">
           <div className="grow"><b>{p.pay_no}</b> · {p.supplier_name}<div className="muted">{p.mode}{p.utr ? ` · ${p.utr}` : ""} · {fmtDate(String(p.paid_at).slice(0, 10))}{p.bill_nos ? ` · ${p.bill_nos}` : ""}</div></div>
           <span className="num">{rupees(p.amount_paise)}</span>
         </div>)}
@@ -190,26 +190,26 @@ export function Purchase() {
         {draftRet && <div>
           <label className="f">{L(W.supplier)}<select value={draftRet.supplier_id} onChange={(e) => setDraftRet({ ...draftRet, supplier_id: e.target.value })}>{sups.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="f">{L(W.reason)}<input value={draftRet.reason} onChange={(e) => setDraftRet({ ...draftRet, reason: e.target.value })} placeholder={ta ? "திருப்பும் காரணம்" : "Return reason"} /></label>
-          {draftRet.lines.map((l, i) => <div key={i} className="row" style={{ marginTop: 6, gap: 6, flexWrap: "wrap" }}>
+          {draftRet.lines.map((l, i) => <div key={i} className="row mt-1 gap-1 wrap-row">
             <select style={{ flex: 2 }} value={l.product_id} onChange={(e) => { const ls = [...draftRet.lines]; ls[i] = { ...l, product_id: e.target.value }; setDraftRet({ ...draftRet, lines: ls }); }}>
               <option value="">{L(W.item)}</option>{prods.map((p) => <option key={p.id} value={p.id}>{ta && p.name_ta ? p.name_ta : p.name}</option>)}</select>
             <input style={{ width: 60 }} inputMode="numeric" placeholder={L(W.qty2)} value={l.qty_pcs || ""} onChange={(e) => { const ls = [...draftRet.lines]; ls[i] = { ...l, qty_pcs: parseInt(e.target.value) || 0 }; setDraftRet({ ...draftRet, lines: ls }); }} />
             <input style={{ width: 70 }} inputMode="decimal" placeholder={L(W.rate)} value={l.rate_paise ? String(l.rate_paise / 100) : ""} onChange={(e) => { const ls = [...draftRet.lines]; ls[i] = { ...l, rate_paise: toPaise(e.target.value) }; setDraftRet({ ...draftRet, lines: ls }); }} />
           </div>)}
-          <button className="btn ghost" style={{ marginTop: 6 }} onClick={() => setDraftRet({ ...draftRet, lines: [...draftRet.lines, { product_id: "", qty_pcs: 0, rate_paise: 0, reason: "" }] })}><Plus size={16} /> {L(W.item)}</button>
-          <button className="btn go block" style={{ marginTop: 8 }} disabled={busy || !draftRet.reason || !draftRet.lines.some((l) => l.product_id && l.qty_pcs > 0)} onClick={async () => {
+          <button className="btn ghost mt-1" onClick={() => setDraftRet({ ...draftRet, lines: [...draftRet.lines, { product_id: "", qty_pcs: 0, rate_paise: 0, reason: "" }] })}><Plus size={16} /> {L(W.item)}</button>
+          <button className="btn go block mt-2" disabled={busy || !draftRet.reason || !draftRet.lines.some((l) => l.product_id && l.qty_pcs > 0)} onClick={async () => {
             setBusy(true); setErr(null);
             try { await api.post("/api/purchase-returns", { supplier_id: draftRet.supplier_id, invoice_id: draftRet.invoice_id || undefined, reason: draftRet.reason, lines: draftRet.lines.filter((l) => l.product_id && l.qty_pcs > 0) }); setDraftRet(null); load(); }
             catch (e) { setErr(msg(e)); } finally { setBusy(false); }
           }}>{L(W.save)}</button>
         </div>}
-        {returns.map((r) => <div key={r.id} style={{ marginTop: 10, borderTop: "1px solid #E2E8F0", paddingTop: 8 }}>
+        {returns.map((r) => <div key={r.id} className="divider">
           <div className="row"><div className="grow"><b>{r.return_no}</b> · {r.supplier_name}<div className="muted">{fmtDate(r.return_date)} · {r.status} · {r.reason}</div></div>
             <span className="num">{rupees(r.total_paise)}</span></div>
-          {r.status === "Draft" && <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          {r.status === "Draft" && <div className="row gap-1 mt-1">
             <button className="btn ghost grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Sent" }); load(); } catch (e) { setErr(msg(e)); } }}><Send size={16} /> {L(W.send2)}</button>
             <button className="btn ghost grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Cancelled" }); load(); } catch (e) { setErr(msg(e)); } }}>{L(W.cancel)}</button></div>}
-          {r.status === "Sent" && <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          {r.status === "Sent" && <div className="row gap-1 mt-1">
             <button className="btn go grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Acknowledged" }); load(); } catch (e) { setErr(msg(e)); } }}><CheckCircle2 size={16} /> {L(W.ack)}</button>
             <button className="btn ghost grow" onClick={async () => { try { await api.post(`/api/purchase-returns/${r.id}/status`, { status: "Cancelled" }); load(); } catch (e) { setErr(msg(e)); } }}>{L(W.cancel)}</button></div>}
         </div>)}
@@ -219,7 +219,7 @@ export function Purchase() {
 }
 
 function PayBox({ p, set, busy, onSave, label }: { p: { id: string; amount: string; mode: string }; set: (v: { id: string; amount: string; mode: string }) => void; busy: boolean; onSave: () => void; label: string }) {
-  return (<div style={{ marginTop: 6 }}><div className="display">{typed(p.amount)}</div>
+  return (<div className="mt-1"><div className="display">{typed(p.amount)}</div>
     <input inputMode="decimal" value={p.amount} onChange={(e) => set({ ...p, amount: e.target.value.replace(/[^\d.]/g, "") })} />
     <div className="seg" style={{ margin: "8px 0" }}>{["Bank", "Upi", "Cheque", "Cash"].map((m) => <button key={m} className={p.mode === m ? "on" : ""} onClick={() => set({ ...p, mode: m })}>{m}</button>)}</div>
     <button className="btn go block" disabled={busy || toPaise(p.amount) < 1} onClick={onSave}>{label}</button></div>);
