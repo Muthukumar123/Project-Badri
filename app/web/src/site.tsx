@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowRight, ArrowDown, Boxes, Building2, Camera, ClipboardCheck, ClipboardList, FileText, HandCoins, Languages, LineChart, MessageCircle, PackageCheck, QrCode, ReceiptIndianRupee, RotateCcw, ScanLine, ShieldCheck, Smartphone, Store, Truck, Users, Wallet, Package, IndianRupee, BarChart3, Shield } from "lucide-react";
 import { useLang, setLang } from "./i18n";
 import { brand } from "./brand";
@@ -155,6 +156,9 @@ function RoleCard({ r, lang }: { r: typeof ROLES[0]; lang: "ta" | "en"; delay: n
    ═══════════════════════════════════════════════════════════════ */
 export function Site() {
   const [lang] = useLang();
+  const [featureIndex, setFeatureIndex] = useState(0);
+  const feature = PILLARS[featureIndex]!;
+  const FeatureIcon = feature.icon;
   const c = (k: keyof typeof COPY) => COPY[k][lang];
   const open = () => { location.href = "/portal"; };
   const openShop = () => { location.href = "/shop"; };
@@ -200,6 +204,16 @@ export function Site() {
           <h2>{lang === "ta" ? "அன்றாட வேலைகளுக்கு ஒரே தளம்" : "Everything you need for the working day"}</h2>
           <p className="ws-lead">{lang === "ta" ? "கொள்முதல் முதல் பண வசூல் வரை" : "From supplier invoices to collecting payments"}</p>
         </div>
+        <section className="ws-feature-carousel" aria-label={lang === "ta" ? "அம்ச சிறப்பம்சங்கள்" : "Feature highlights"} aria-roledescription="carousel">
+          <div className="ws-feature-carousel-content" aria-live="polite">
+            <FeatureIcon size={28} aria-hidden />
+            <div><small>{featureIndex + 1} / {PILLARS.length}</small><h3>{feature.title[lang]}</h3><p>{feature.tagline[lang]}</p></div>
+          </div>
+          <div className="ws-feature-carousel-actions">
+            <button type="button" onClick={() => setFeatureIndex((featureIndex + PILLARS.length - 1) % PILLARS.length)}>{lang === "ta" ? "முந்தையது" : "Previous"}</button>
+            <button type="button" onClick={() => setFeatureIndex((featureIndex + 1) % PILLARS.length)}>{lang === "ta" ? "அடுத்தது" : "Next"}</button>
+          </div>
+        </section>
         <div className="ws-pillars">
           {PILLARS.map((p, i) => <PillarCard key={i} p={p} lang={lang} delay={i * 100} />)}
         </div>
