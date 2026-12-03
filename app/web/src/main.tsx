@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, PackageCheck, Type, Truck, KeyRound } from "lucide-react";
+import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, FileText, PackageCheck, Type, Truck, KeyRound } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -18,6 +18,7 @@ import { Tour } from "./tour";
 import { Deliver, NewOrders, ProductDetail, OrderScreen, Pack, Receive, Stock } from "./inventory";
 import { ShopPortal } from "./shopportal";
 import { Reports } from "./reports";
+import { Documents } from "./documents";
 import { Forgot } from "./forgot";
 import { AuthFrame } from "./authframe";
 
@@ -76,11 +77,13 @@ type Tab = { hash: string; icon: typeof Store; label: string; show: boolean };
 
 function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const t = useT();
-  const [hash, setHash] = useState(location.hash || "#/today");
-  useEffect(() => { const f = () => setHash(location.hash || "#/today"); addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
+  const [lang] = useLang(); const ta = lang === "ta";
+  const field = me.roles.some((r) => ["Salesman", "Delivery"].includes(r)) && !me.roles.includes("Owner");
+  const landing = field ? "#/today" : "#/home";
+  const [hash, setHash] = useState(location.hash || landing);
+  useEffect(() => { const f = () => setHash(location.hash || landing); addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, [landing]);
   const has = (p: string) => me.roles.includes("Owner") || me.permissions.includes(p);
   const simple = me.user.ui_mode === "Simple";
-  const field = me.roles.some((r) => ["Salesman", "Delivery"].includes(r)) && !me.roles.includes("Owner");
   const tabs: Tab[] = [
     { hash: "#/home", icon: Sparkles, label: t("homeTab"), show: has("report.view") && !field },
     { hash: "#/today", icon: Store, label: t("shops"), show: has("visit.read") },
@@ -88,6 +91,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
     { hash: "#/approvals", icon: ClipboardCheck, label: t("approvals"), show: has("handover.approve") || has("receipt.verify") },
     { hash: "#/purchase", icon: FileUp, label: t("purchaseTab"), show: has("stock.receive") },
+    { hash: "#/documents", icon: FileText, label: ta ? "ஆவணம்" : "Docs", show: has("stock.receive") || has("receipt.create") },
     { hash: "#/stock", icon: Boxes, label: t("stock"), show: has("stock.read") },
     { hash: "#/orders", icon: ClipboardCheck, label: t("shopOrders"), show: has("order.confirm") || has("order.confirm_own") },
     { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") && !has("user.manage") },
@@ -96,7 +100,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/reports", icon: BarChart3, label: t("reports"), show: has("report.view") || has("report.own_only") },
     { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
   ].filter((x) => x.show);
-  const first = field ? "#/today" : tabs[0]?.hash ?? "#/today";
+  const first = field ? "#/today" : tabs[0]?.hash ?? "#/home";
   const [, a, b] = hash.split("/");
   let body;
   if (a === "shop" && b) body = <Shop me={me} id={b} />;
@@ -105,6 +109,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "handover") body = <Handover meId={me.user.id} />;
   else if (a === "password") body = <ChangePassword />;
   else if (a === "purchase") body = <Purchase />;
+  else if (a === "documents") body = <Documents />;
   else if (a === "stock") body = <Stock me={me} />;
   else if (a === "receive") body = <Receive />;
   else if (a === "order" && b) body = <OrderScreen id={b} />;
@@ -122,7 +127,6 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else { go(first); body = null; }
   const active = tabs.find((x) => x.hash.slice(2) === a)?.hash;
   const title = me.business.name;
-  const [lang] = useLang();
   const tourKey = `tour:${me.user.id}`;
   const [tour, setTour] = useState(() => { try { return localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
   const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); };
