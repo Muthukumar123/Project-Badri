@@ -45,7 +45,9 @@ const en: Record<keyof typeof ta, string> = {
 
 export type Key = keyof typeof ta;
 type Lang = "ta" | "en";
-let lang: Lang = (localStorage.getItem("lang") as Lang) || "ta";
+const savedLang = localStorage.getItem("lang");
+let lang: Lang = savedLang === "ta" ? "ta" : "en";
+document.documentElement.lang = lang;
 const subs = new Set<() => void>();
 export function setLang(l: Lang) { lang = l; try { localStorage.setItem("lang", l); } catch { /* ignore */ } document.documentElement.lang = l; subs.forEach((f) => f()); }
 export function useLang(): [Lang, (k: Key) => string] {

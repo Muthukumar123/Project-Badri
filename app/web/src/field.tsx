@@ -41,7 +41,7 @@ export function Shops({ me }: { me: Me }) {
   const [q, setQ] = useState("");
   const [offset,setOffset]=useState(0);
   const [more,setMore]=useState(false);
-  const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
+  const ta = (localStorage.getItem("lang") ?? "en") === "ta";
   const isOwner = me.roles.some((r: string) => ["Owner", "Manager", "Accounts"].includes(r));
   useEffect(() => {
     if (isOwner) {
@@ -131,7 +131,7 @@ export function Shop({ me, id }: { me: Me; id: string }) {
   const t = useT();
   const [shop, setShop] = useState<any>(null); const [dues, setDues] = useState<Dues | null>(null); const [err, setErr] = useState<string | null>(null);
   const [ret, setRet] = useState<{ amount: string; reason: string } | null>(null); const [sent, setSent] = useState(false);
-  const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
+  const ta = (localStorage.getItem("lang") ?? "en") === "ta";
   const can = (p: string) => me.permissions.includes(p) || me.roles.includes("Owner");
   useEffect(() => {
     api.get<any>(`/api/retailers/${id}`).then(setShop).catch((e) => setErr(msg(e, t)));
@@ -205,7 +205,7 @@ export function Collect({ id }: { id: string }) {
   const [dues, setDues] = useState<Dues | null>(null); const [shop, setShop] = useState<any>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const op = useRef(newOp()); // one id per screen: a retry or a double tap can never save the money twice
   const [qr, setQr] = useState<string | null>(null); const [qrNote, setQrNote] = useState<string | null>(null); const [linkBusy, setLinkBusy] = useState(false);
-  const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
+  const ta = (localStorage.getItem("lang") ?? "en") === "ta";
   useEffect(() => { api.get<Dues>(`/api/retailers/${id}/dues`).then(setDues).catch((e) => setErr(msg(e, t))); api.get<any[]>("/api/retailers?limit=200").then((l) => setShop(l.find((r) => r.id === id))); }, [id]);
   const amount = toPaise(digits);
   useEffect(() => {
@@ -275,7 +275,7 @@ export function Bill({ id, me }: { id: string; me?: Me }) {
   const [products, setProducts] = useState<any[]>([]); const [q, setQ] = useState(""); const [qty, setQty] = useState<Record<string, number>>({}); const [rate, setRate] = useState<Record<string, number>>({});
   const [err, setErr] = useState<string | null>(null); const [done, setDone] = useState<any>(null); const [busy, setBusy] = useState(false);
   const key = useRef(newOp());
-  const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
+  const ta = (localStorage.getItem("lang") ?? "en") === "ta";
   useEffect(() => { api.get<any[]>(`/api/products?q=${encodeURIComponent(q)}&limit=60`).then(setProducts).catch((e) => setErr(msg(e, t))); }, [q]);
   const [blocked, setBlocked] = useState<{ code: string; message: string } | null>(null);
   const lines = products.filter((p) => (qty[p.id] ?? 0) > 0).map((p) => ({ product_id: p.id, qty_pcs: qty[p.id], rate_paise: rate[p.id] ?? p.mrp_paise, gst: p.gst_rate_bp }));
