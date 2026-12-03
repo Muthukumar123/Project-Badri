@@ -33,13 +33,13 @@ const isOpen = (url: string) => /^\/api\/(auth\/(login|forgot|reset)|public\/)/.
 /** Devices with this label belong to a start-up loader, never to a person, so the "choose your own password first" rule does not apply to them. */
 export const SETUP_DEVICE = "Setup load";
 
-export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string; dataDir?: string }
+export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot?: string; dataDir?: string; rateLimitMax?: number }
 
 export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   const app = Fastify({ logger: o.production ? { level: "info", redact: ["req.headers.cookie", "req.headers.authorization"] } : false, trustProxy: true, bodyLimit: 1_000_000 });
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:"], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"] } } });
   await app.register(cookie);
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: "1 minute" });
+  await app.register(rateLimit, { global: true, max: o.rateLimitMax ?? 300, timeWindow: "1 minute" });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });

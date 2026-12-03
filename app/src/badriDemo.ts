@@ -10,21 +10,16 @@ import { addDays, nowIso, todayIST, uid, type Db } from "./db.js";
  * Every step goes through the normal API as the person who would do it, so the stock, the books and the audit trail are
  * exactly what they would be in real use.
  *
- * DATA FRESHNESS: the demo spreads trading across the last 5 business days (ending today) so the dashboard,
- * charts and field screens always have recent data. If the most recent billing invoice is older than 2 days,
- * old demo billing data is cleaned and the demo re-runs with fresh dates.
+ * Demo trading spans five recent business days and never replaces existing billing data.
  */
 export async function loadBadriWeek(app: FastifyInstance, db: Db, secret: string) {
   const t = db.prepare("SELECT id FROM tenant WHERE lower(replace(name,' ',''))='badritraders' AND status='Active'").get() as { id: string } | undefined; if (!t) return;
 
   const today = todayIST();
-  // Check staleness: if the most recent billing invoice is older than 2 days, clean and re-run
+  // Never overwrite existing billing data, whether it came from a demo or a real business.
   const newest = db.prepare("SELECT MAX(bill_date) d FROM sales_invoice WHERE tenant_id=? AND origin='Billing'").get(t.id) as { d: string | null } | undefined;
   if (newest?.d) {
-    const cutoff = addDays(today, -2);
-    if (newest.d >= cutoff) return; // Data is fresh enough
-    // Stale data — clean demo trading so it can be re-created with today's dates
-    cleanDemoTrading(db, t.id);
+    return;
   }
 
   const who = (loginId: string) => {
@@ -76,7 +71,8 @@ export async function loadBadriWeek(app: FastifyInstance, db: Db, secret: string
       if (owes > 0 && i !== 4) {
         const part = i === 2 ? Math.round(owes / 2 / 100) * 100 : owes;
         const mode = i === 3 ? "Upi" : "Cash";
-        await owner("POST", "/api/receipts", { client_op_id: `week-${beat}-${day}-${i}`, retailer_id: shop.id, amount_paise: part, mode, business_date: day, upi: mode === "Upi" ? { utr: `UTR${Date.now()}${i}` } : undefined });
+        const collector = day >= addDays(today, -1) ? field : owner;
+        await collector("POST", "/api/receipts", { client_op_id: `week-${beat}-${day}-${i}`, retailer_id: shop.id, amount_paise: part, mode, business_date: day, upi: mode === "Upi" ? { utr: `UTR${Date.now()}${i}` } : undefined });
       }
       n++;
     }
@@ -87,7 +83,8 @@ export async function loadBadriWeek(app: FastifyInstance, db: Db, secret: string
     if (cash > 0) {
       let left = cash; const counts: { denomination: number; note_count: number }[] = [];
       for (const d of [500, 200, 100, 50, 20, 10]) { const k = Math.floor(left / (d * 100)); if (k) { counts.push({ denomination: d, note_count: k }); left -= k * d * 100; } }
-      const hv = await owner("POST", "/api/handovers", { business_date: day, counts, coins_paise: left });
+      const collector = day >= addDays(today, -1) ? field : owner;
+      const hv = await collector("POST", "/api/handovers", { business_date: day, counts, coins_paise: left });
       await owner("POST", `/api/handovers/${hv.id}/decide`, { decision: "Approve" }).catch(() => undefined);
     }
   };
@@ -148,38 +145,3 @@ export async function loadBadriWeek(app: FastifyInstance, db: Db, secret: string
   finally { db.prepare("UPDATE device SET status='Revoked' WHERE tenant_id=? AND label=?").run(t.id, SETUP_DEVICE); }
 }
 
-/** Remove demo billing data so it can be re-created with fresh dates. Keeps imported (real paper) data intact. */
-function cleanDemoTrading(db: Db, tenantId: string) {
-  db.transaction(() => {
-    // Remove receipts that came from the demo week (client_op_id starts with 'week-')
-    db.prepare("DELETE FROM receipt_allocation WHERE tenant_id=? AND receipt_id IN (SELECT id FROM receipt WHERE tenant_id=? AND client_op_id LIKE 'week-%')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM cash_handover_receipt WHERE tenant_id=? AND receipt_id IN (SELECT id FROM receipt WHERE tenant_id=? AND client_op_id LIKE 'week-%')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM receipt WHERE tenant_id=? AND client_op_id LIKE 'week-%'").run(tenantId, tenantId);
-    // Remove handovers that now have no receipts
-    db.prepare("DELETE FROM cash_denomination WHERE tenant_id=? AND handover_id IN (SELECT h.id FROM cash_handover h WHERE h.tenant_id=? AND NOT EXISTS (SELECT 1 FROM cash_handover_receipt r WHERE r.handover_id=h.id))").run(tenantId, tenantId);
-    db.prepare("DELETE FROM cash_handover WHERE tenant_id=? AND NOT EXISTS (SELECT 1 FROM cash_handover_receipt r WHERE r.handover_id=cash_handover.id)").run(tenantId, tenantId);
-    // Remove credit notes and returns from demo
-    db.prepare("DELETE FROM credit_note_line WHERE tenant_id=? AND credit_note_id IN (SELECT cn.id FROM credit_note cn JOIN sales_invoice i ON i.id=cn.invoice_id WHERE i.tenant_id=? AND i.origin='Billing')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM credit_note WHERE tenant_id=? AND invoice_id IN (SELECT id FROM sales_invoice WHERE tenant_id=? AND origin='Billing')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM goods_return_line WHERE tenant_id=? AND return_id IN (SELECT gr.id FROM goods_return gr JOIN sales_invoice i ON i.id=gr.invoice_id WHERE i.tenant_id=? AND i.origin='Billing')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM goods_return WHERE tenant_id=? AND invoice_id IN (SELECT id FROM sales_invoice WHERE tenant_id=? AND origin='Billing')").run(tenantId, tenantId);
-    // Remove delivery records from demo invoices
-    db.prepare("DELETE FROM delivery_line WHERE tenant_id=? AND delivery_id IN (SELECT d.id FROM delivery d JOIN sales_invoice i ON i.id=d.invoice_id WHERE i.tenant_id=? AND i.origin='Billing')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM delivery WHERE tenant_id=? AND invoice_id IN (SELECT id FROM sales_invoice WHERE tenant_id=? AND origin='Billing')").run(tenantId, tenantId);
-    // Remove invoice lines and AR entries, then invoices
-    db.prepare("DELETE FROM invoice_line WHERE tenant_id=? AND invoice_id IN (SELECT id FROM sales_invoice WHERE tenant_id=? AND origin='Billing')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM ar_entry WHERE tenant_id=? AND source_type IN ('invoice','receipt','credit_note') AND source_id IN (SELECT id FROM sales_invoice WHERE tenant_id=? AND origin='Billing') OR source_id IN (SELECT id FROM receipt WHERE tenant_id=? AND client_op_id LIKE 'week-%')").run(tenantId, tenantId, tenantId);
-    // Remove order lines and orders from demo
-    db.prepare("DELETE FROM order_line WHERE tenant_id=? AND order_id IN (SELECT o.id FROM sales_order o WHERE o.tenant_id=? AND o.note='Asked for on the round')").run(tenantId, tenantId);
-    db.prepare("DELETE FROM sales_order WHERE tenant_id=? AND note='Asked for on the round'").run(tenantId, tenantId);
-    // Remove the invoices themselves
-    db.prepare("DELETE FROM sales_invoice WHERE tenant_id=? AND origin='Billing'").run(tenantId, tenantId);
-    // Remove shop complaints from demo
-    db.prepare("DELETE FROM shop_confirmation WHERE tenant_id=?").run(tenantId);
-    // Remove visits from demo billing dates (keeps imported day visits)
-    db.prepare("DELETE FROM retailer_visit WHERE tenant_id=? AND visit_date NOT IN ('2026-11-12','2026-11-14')").run(tenantId);
-    // Recalculate stock: the goods-receipt stock is still there; remove pack/delivery stock movements from billing
-    db.prepare("DELETE FROM stock_movement WHERE tenant_id=? AND source_type IN ('pack','delivery','return') AND source_id NOT IN (SELECT id FROM purchase_invoice WHERE tenant_id=?)").run(tenantId, tenantId);
-    console.log("Cleaned stale demo trading data for refresh");
-  })();
-}
