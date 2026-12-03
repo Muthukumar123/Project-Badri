@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Mail, MessageCircle, Send, Phone, RefreshCw, CheckCircle, XCircle, Clock, AlertTriangle } from "lucide-react";
 import { api, ApiErr, fmtDate } from "./api";
-import { useT } from "./i18n";
+import { useLang, useT } from "./i18n";
 import { Err } from "./ui";
 
 const msg = (e: unknown) => (e instanceof ApiErr ? e.message : "Error");
@@ -31,13 +31,13 @@ const STATUS_ICON: Record<string, any> = { Sent: CheckCircle, Queued: Clock, Fai
 
 /** Channel status row with icon and test button */
 function ChannelRow({ name, icon: Icon, on, onTest, busy }: { name: string; icon: any; on: boolean; onTest: () => void; busy: boolean }) {
-  const t = useT();
+  const t = useT(); const [lang] = useLang();
   return (
     <div style={{ padding: "10px 0", borderBottom: "1px solid var(--border, #e5e7eb)" }}>
       <div className="row" style={{ gap: 8 }}>
         <Icon aria-hidden size={22} style={{ flex: "none", color: on ? "var(--go, #16a34a)" : "var(--muted-fg, #94a3b8)" }} />
         <b className="grow" style={{ minWidth: 100 }}>{name}</b>
-        <span className={`pill ${on ? "go" : "wait"}`} style={{ fontSize: 13 }}>{on ? t("channelOn") : t("channelOff")}</span>
+        <span className={`pill ${on ? "go" : "wait"}`} style={{ fontSize: 13 }}>{on ? (lang === "ta" ? "அமைக்கப்பட்டது; அனுப்பல் சோதிக்கப்படவில்லை" : "Configured; delivery not verified") : t("channelOff")}</span>
       </div>
       {on && <button className="btn ghost" style={{ marginTop: 6, fontSize: 13 }} onClick={onTest} disabled={busy}>
         <Send size={14} aria-hidden style={{ marginRight: 4 }} />{busy ? t("sending") : t("sendTest")}
@@ -161,7 +161,8 @@ export function MessagesCard() {
       </div>
 
       {/* ---- Channels tab ---- */}
-      {tab === "status" && <>
+      {tab === "status" && !st && <div className="muted">{t("loading")}</div>}
+      {tab === "status" && st && <>
         <ChannelRow name="WhatsApp" icon={MessageCircle} on={!!st?.whatsapp} onTest={() => test("WhatsApp")} busy={busy === "WhatsApp"} />
         <ChannelRow name="Email" icon={Mail} on={!!st?.email} onTest={() => test("Email")} busy={busy === "Email"} />
 
