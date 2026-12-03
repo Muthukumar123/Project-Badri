@@ -64,9 +64,10 @@ export function ShopMap({ beatId }: { beatId?: string }) {
     if (!located.length) return;
 
     const map = L.map(mapRef.current, { zoomControl: true, attributionControl: true });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
+      crossOrigin: true,
     }).addTo(map);
 
     const markers = located.map((s) => {
@@ -115,9 +116,10 @@ export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: str
     if (!located.length) return;
 
     const map = L.map(mapRef.current, { zoomControl: true });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
+      crossOrigin: true,
     }).addTo(map);
 
     // Draw route line

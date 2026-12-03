@@ -458,6 +458,13 @@ td.money, th.money, td.int, th.int { text-align: right; font-variant-numeric: ta
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* ==============================================================================================
+   Leaflet map overrides — clean divIcon markers, fix tile rendering
+   ============================================================================================== */
+.map-marker-shop, .map-marker-stop, .map-marker-num { background: none !important; border: none !important; }
+.leaflet-container { font-family: inherit; }
+.leaflet-tile-pane img { image-rendering: auto; }
+
+/* ==============================================================================================
    Print: delivery & collection sheets
    ============================================================================================== */
 .printsheet { display: none; }
@@ -508,7 +515,7 @@ td.money, th.money, td.int, th.int { text-align: right; font-variant-numeric: ta
   .app.portal > .notice { grid-column: 2; }
   .app.portal > .page {
     grid-column: 2; padding: 28px 36px 44px;
-    width: 100%;
+    max-width: 1280px; width: 100%; margin: 0 auto;
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px;
   }
   .app.portal .card { padding: 20px 22px; }
