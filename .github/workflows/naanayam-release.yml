@@ -1,0 +1,75 @@
+name: Naanayam release
+on:
+  pull_request:
+    branches: [feature/tradeflow-v3]
+    paths: ['app/**','db/**','.github/workflows/naanayam-release.yml']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy verified release to existing Azure app
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: naanayam-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify actual Naanayam application
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+          npm prune --omit=dev
+          zip -qr /tmp/naanayam.zip dist public schema node_modules package.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naanayam-release
+          path: /tmp/naanayam.zip
+          retention-days: 1
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/feature/tradeflow-v3'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: naanayam-release
+          path: /tmp/release
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Confirm existing free App Service plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          plan=$(az webapp show -g badritradersPOC -n badri-tradeflow-app --query serverFarmId -o tsv)
+          test -n "$plan"
+          sku=$(az appservice plan show --ids "$plan" --query sku.name -o tsv)
+          test "$sku" = F1 || { echo "Existing plan is not F1; refusing deployment."; exit 1; }
+      - name: Deploy existing application
+        run: az webapp deploy -g badritradersPOC -n badri-tradeflow-app --src-path /tmp/release/naanayam.zip --type zip --async false
+      - name: Public smoke checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://badri-tradeflow-app.azurewebsites.net
+          curl --retry 8 --retry-all-errors --retry-delay 10 --fail --silent --show-error "$base/api/health" | jq -e '.ok == true'
+          for path in / /portal /shop; do
+            curl --fail --silent --show-error "$base$path" -o /tmp/page.html
+            grep -qi '<html' /tmp/page.html
+          done

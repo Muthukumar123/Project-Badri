@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { audit, bad, ctxOf, need, notFound, can } from "../core.js";
 import { todayIST, uid } from "../db.js";
-import { beatScope, inClause } from "../scope.js";
+import { beatScope, inClause, assertRetailerInScope } from "../scope.js";
 
 const searchText = (r: { code?: string; name?: string; name_ta?: string | null; phone?: string | null; village?: string | null; landmark?: string | null; owner_name?: string | null }) =>
   [r.code, r.name, r.name_ta, r.phone, r.village, r.landmark, r.owner_name].filter(Boolean).join(" ").toLowerCase();
@@ -15,7 +15,7 @@ export function masterRoutes(app: FastifyInstance) {
     return t ?? {};
   });
   app.put("/api/business", async (req) => {
-    const c = ctxOf(req); need(c, "master.write");
+    const c = ctxOf(req); need(c, "settings.manage");
     const b = z.object({
       legal_name: z.string().max(200).optional(),
       address: z.string().max(300).optional(),
@@ -81,6 +81,13 @@ export function masterRoutes(app: FastifyInstance) {
     return rows;
   });
 
+  app.get("/api/retailers/:id", async (req) => {
+    const c = ctxOf(req); need(c, "master.read");
+    const { id } = req.params as { id: string };
+    assertRetailerInScope(c,id,todayIST());
+    return c.db.prepare("SELECT id, code, name, name_ta, phone, village, landmark, beat_id, status FROM retailer WHERE tenant_id=? AND id=?").get(c.tenantId,id);
+  });
+
   app.post("/api/retailers", async (req, reply) => {
     const c = ctxOf(req); need(c, "retailer.write");
     const b = retailerBody.parse(req.body);
@@ -101,6 +108,7 @@ export function masterRoutes(app: FastifyInstance) {
     if (b.credit_limit_paise !== undefined) need(c, "retailer.credit_limit");
     const old = c.db.prepare("SELECT * FROM retailer WHERE id=? AND tenant_id=?").get(id, c.tenantId) as any;
     if (!old) throw notFound("Shop not found");
+    if (b.beat_id && !c.db.prepare("SELECT 1 FROM beat WHERE id=? AND tenant_id=?").get(b.beat_id,c.tenantId)) throw bad("bad_beat","Unknown beat");
     const merged = { ...old, ...b };
     const cols = Object.keys(b);
     if (cols.length) {

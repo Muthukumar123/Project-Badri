@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle, ArrowRight, Calendar, ClipboardCheck, FileText, HandCoins, IndianRupee,
   MapPin, PackagePlus, PiggyBank, ThumbsDown, TrendingDown, TrendingUp, Truck, Wallet,
@@ -55,7 +55,7 @@ function greeting(ta: boolean): string {
 }
 
 /** Owner dashboard — today + week stats, action items, charts, map */
-export function Home() {
+export function Home({assistant}: {assistant?: ReactNode} = {}) {
   const [lang] = useLang();
   const ta = lang === "ta";
   const L = (x: { ta: string; en: string }) => (ta ? x.ta : x.en);
@@ -190,6 +190,7 @@ export function Home() {
         ))}
       </div>
 
+      {assistant}
       {/* ---- Section: Insights ---- */}
       <div className="section-label">{L(W.insights)}</div>
 
