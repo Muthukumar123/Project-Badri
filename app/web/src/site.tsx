@@ -93,9 +93,10 @@ const FLOW: { icon: typeof Store; label: L; color: string }[] = [
    ROLES — compact with animated entry
    ═══════════════════════════════════════════════════════════════ */
 const ROLES: { icon: typeof Store; who: L; does: L; color: string }[] = [
-  { icon: Building2, who: { ta: "உரிமையாளர் மட்டும்", en: "Owner-operated" }, does: { ta: "சரக்கு முதல் வசூல் வரை நீங்களே நிர்வகிக்கலாம்.", en: "Manage the entire business yourself, from purchase to collection." }, color: "#2563EB" },
-  { icon: Users, who: { ta: "சிறு குழு", en: "Small team" }, does: { ta: "ஒருவர் அலுவலக வேலைகளையும், மற்றொருவர் விற்பனை, டெலிவரி, வசூலையும் செய்யலாம்.", en: "One person can handle office work; another can sell, deliver and collect." }, color: "#2563EB" },
-  { icon: Truck, who: { ta: "வளரும் வியாபாரம்", en: "Growing business" }, does: { ta: "குழு வளரும்போது தேவைக்கேற்ப பணிகளையும் அணுகலையும் பிரிக்கலாம்.", en: "Separate responsibilities and permissions when the team grows." }, color: "#2563EB" },
+  { icon: Building2, who: { ta: "உரிமையாளர்", en: "Owner" }, does: { ta: "அனைத்து வேலைகளும், அறிக்கைகளும், அமைப்புகளும்.", en: "Full access to every activity, report and business setting." }, color: "#2563EB" },
+  { icon: Users, who: { ta: "அலுவலகம்", en: "Office" }, does: { ta: "கணக்கு, சரக்கு, கொள்முதல், விற்பனை, பில்லிங்.", en: "Accounts, inventory, purchasing, sales, billing and stock." }, color: "#2563EB" },
+  { icon: Truck, who: { ta: "டெலிவரி பணியாளர்", en: "Delivery person" }, does: { ta: "டெலிவரி, வசூல், பண ஒப்படைப்பு.", en: "Deliver goods, collect payments and hand over cash on assigned routes." }, color: "#2563EB" },
+  { icon: Store, who: { ta: "கடைக்காரர்", en: "Retailer" }, does: { ta: "ஆர்டர், சொந்த பாக்கி, பணம் செலுத்துதல்.", en: "Place orders, view own dues and make payments." }, color: "#2563EB" },
 ];
 
 const NEXT: L[] = [
@@ -113,8 +114,8 @@ const COPY = {
   explore: { ta: "அம்சங்களைப் பாருங்கள்", en: "Explore features" },
   workflowH: { ta: "ஒரு நாள், தொடக்கம் முதல் முடிவு வரை", en: "One day, start to finish" },
   workflowT: { ta: "ஒவ்வொரு படியும் அடுத்ததை இயக்கும். எதையும் இரண்டு முறை எழுத வேண்டாம்.", en: "Each step drives the next. Nothing is typed twice." },
-  rolesH: { ta: "சிறு குழுவுக்கும் பொருந்தும்", en: "One person can wear many hats" },
-  rolesT: { ta: "ஒவ்வொரு வேலைக்கும் தனி ஊழியர் தேவையில்லை. ஒருவருக்கு பல பணிகளை வழங்கலாம். தேவைக்கு ஏற்ப அணுகலை அமைக்கலாம்.", en: "No need to hire a separate person for every task. Give each employee the access they need, combining responsibilities as your business requires." },
+  rolesH: { ta: "நான்கு எளிய அணுகல் வகைகள்", en: "Four simple access profiles" },
+  rolesT: { ta: "நீங்களே வியாபாரத்தை நடத்தலாம். தேவைக்கு ஏற்ப அலுவலகம் மற்றும் டெலிவரி பணியாளர்களை சேர்க்கலாம். கடைக்காரர்களுக்கு தனி அணுகல் உண்டு.", en: "Run the business yourself or add office and delivery staff when needed. Retailers have their own private access." },
   ctaH: { ta: "தமிழ்நாட்டு வியாபாரிகளுக்காக", en: "Made for Tamil Nadu traders" },
   ctaT: { ta: "தருமபுரி மாவட்ட விநியோகஸ்தருடன் சேர்ந்து உருவாக்கப்படுகிறது.\nசிறு குழுக்களாக வியாபாரிகளை இணைக்கிறோம்.", en: "Built with a distributor in Dharmapuri district.\nAdding traders in small groups." },
   cta: { ta: "நிறுவனப் பெயர், பயனர் ஐடி, கடவுச்சொல் கொண்டு உள்ளே வாருங்கள்.", en: "Sign in with company name, user ID and password." },
