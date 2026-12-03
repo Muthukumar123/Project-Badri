@@ -114,15 +114,15 @@ export function Dues() {
 // ---------------------------------------------------------------- staff (owner)
 // Three staff groups (the owner's decision). A group is a bundle of roles; the shop is not staff.
 const GROUPS = {
-  Office: { ta: "அலுவலகம்", en: "Office", roles: ["Manager", "Accounts", "Cashier", "Purchase", "Warehouse", "Packer"], noteTa: "மேலாளர், கணக்கு, காசாளர், கொள்முதல், கிடங்கு, பேக்கர்", noteEn: "Manager, accounts, cashier, purchase, warehouse, packer" },
-  Field: { ta: "களப் பணி", en: "Field", roles: ["Salesman", "Delivery"], noteTa: "விற்பனை, டெலிவரி, வசூல் (தன் தெரு மட்டும்)", noteEn: "Sales, delivery, collection (own beat only)" },
+  Office: { ta: "அலுவலகம்", en: "Office", roles: ["Manager", "Accounts", "Cashier", "Purchase", "Warehouse", "Packer"], noteTa: "கணக்கு, சரக்கு, கொள்முதல், விற்பனை, பில்லிங், இருப்பு", noteEn: "Accounts, inventory, purchasing, sales, billing and stock" },
+  Field: { ta: "டெலிவரி பணியாளர்", en: "Delivery person", roles: ["Delivery"], noteTa: "டெலிவரி, வசூல், பண ஒப்படைப்பு (தன் வழித்தடம் மட்டும்)", noteEn: "Delivery, collections and cash handover (assigned routes only)" },
   Auditor: { ta: "தணிக்கை", en: "Auditor", roles: ["Auditor"], noteTa: "பார்க்க மட்டும்", noteEn: "View only" },
 } as const;
 type Group = keyof typeof GROUPS;
-const groupOf = (roles: string[]): string => roles.includes("Owner") ? "Owner" : (Object.keys(GROUPS) as Group[]).find((g) => GROUPS[g].roles.some((r) => roles.includes(r))) ?? "";
+const groupOf = (roles: string[]): string => roles.includes("Owner") ? "Owner" : (Object.keys(GROUPS) as Group[]).find((g) => GROUPS[g].roles.some((r) => roles.includes(r)) || (g === "Field" && roles.includes("Salesman"))) ?? "";
 export function Staff({ me }: { me: Me }) {
   const t = useT(); const [lang] = useLang(); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null); const [shown, setShown] = useState<string | null>(null);
-  const [f, setF] = useState({ uid: "", phone: "", name: "", role: "Field", email: "" });
+  const [f, setF] = useState({ uid: "", phone: "", name: "", role: "Office", email: "" });
   const load = () => api.get<any[]>("/api/users").then(setRows).catch((e) => setErr(msg(e)));
   useEffect(() => { load(); }, []);
   const roleLabel = (r: string) => t(("role" + r) as any);
@@ -143,7 +143,7 @@ export function Staff({ me }: { me: Me }) {
         <label className="f">{t("userIdOpt")}<input autoCapitalize="none" autoCorrect="off" value={f.uid} onChange={(e) => setF({ ...f, uid: e.target.value.replace(/\s/g, "") })} /></label>
         <label className="f">{t("phone")}<input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "") })} /></label>
         <label className="f">{lang === "ta" ? "மின்னஞ்சல் (எச்சரிக்கைகளுக்கும் கடவுச்சொல் மீட்புக்கும்)" : "Email (for alerts and password reset)"}<input type="email" autoCapitalize="none" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
-        <label className="f">{t("role")}<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(GROUPS) as Group[]).map((g) => <option key={g} value={g}>{lang === "ta" ? GROUPS[g].ta : GROUPS[g].en}</option>)}</select><span className="muted">{lang === "ta" ? GROUPS[f.role as Group].noteTa : GROUPS[f.role as Group].noteEn}</span></label>
+        <label className="f">{t("role")}<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(GROUPS) as Group[]).filter(g => g !== "Auditor").map((g) => <option key={g} value={g}>{lang === "ta" ? GROUPS[g].ta : GROUPS[g].en}</option>)}</select><span className="muted">{lang === "ta" ? GROUPS[f.role as Group].noteTa : GROUPS[f.role as Group].noteEn}</span></label>
         <button className="btn go block mt-3" disabled={f.phone.length !== 10 || !f.name} onClick={add}>{t("save")}</button></div>
       {!rows && <Loading />}
       {rows?.map((u) => <div key={u.id} className="card row"><div className="grow"><b>{u.display_name}</b><div className="muted">{u.login_id} · {u.login_phone} · {groupOf(u.roles) === "Owner" ? roleLabel("Owner") : (GROUPS[groupOf(u.roles) as Group]?.[lang === "ta" ? "ta" : "en"] ?? "")}{u.status !== "Active" ? (lang === "ta" ? " · முடக்கம்" : " · disabled") : ""}<br />{u.email ?? (lang === "ta" ? "மின்னஞ்சல் இல்லை" : "no email")}</div></div>

@@ -890,3 +890,80 @@ html[lang="ta"] .num, html[lang="ta"] input[inputmode="numeric"], html[lang="ta"
   .print-header p { font-size: 12px; color: #666; margin: 2px 0; }
 }
 .print-header { display: none; }
+
+/* v4: Operations workspace. Keep field workflows touch-first. */
+@media screen {
+.app.portal {
+  --bg: #F5F7FA; --card: #fff; --ink: #17243A; --muted: #52647B;
+  --line: #DCE3EB; --border: var(--line); --mute: var(--muted);
+  --r: 12px; --r-sm: 8px; --r-lg: 16px;
+  --go: #15803D; --wait: #92400E; --stop: #B91C1C;
+  --shadow-xs: 0 1px 2px #17243A08; --shadow: var(--shadow-xs);
+  --shadow-md: 0 3px 12px #17243A0D;
+}
+.app.portal > .top { position: sticky; top: 0; background: #10233E; box-shadow: none; }
+.app.portal > .top .sub { color: #CBD5E1; }
+.app.portal .page { min-width: 0; gap: 16px; }
+.app.portal .card { min-width: 0; border: 1px solid var(--line); box-shadow: var(--shadow-xs); }
+.app.portal .card:hover { box-shadow: var(--shadow-xs); }
+.app.portal .card h2 { color: var(--ink); margin-bottom: 12px; }
+.app.portal .btn:not(.ghost) { background: var(--brand); box-shadow: none; text-shadow: none; }
+.app.portal .btn.go { background: var(--go); }
+.app.portal .btn.wait { background: var(--wait); }
+.app.portal .btn.stop { background: var(--stop); }
+.app.portal .btn.orders { background: #0369A1; }
+.app.portal .btn.delivery { background: #6D28D9; }
+.app.portal :is(button,a,input,select,textarea):focus-visible { outline: 3px solid #2563EB; outline-offset: 3px; }
+.app.portal .top :is(button,a):focus-visible { outline-color: #FBBF24; }
+.app.portal .stat-tile { padding: 18px !important; }
+.app.portal .stat-tile:hover { transform: none; }
+.app.portal .stat-tile::before { display: none; }
+.app.portal .stat-label { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.app.portal .stat-num { font-size: clamp(20px, 2vw, 28px); }
+.app.portal .stat-num, .app.portal .stat-num-sm { white-space: normal; overflow-wrap: anywhere; }
+.app.portal .stat-twin { flex-wrap: wrap; }
+.app.portal .stat-col { flex: 1 1 100px; }
+.app.portal .stat-divider { display: none; }
+.app.portal .quick-row { padding: 14px !important; }
+.app.portal .quick-btn { min-height: 44px; white-space: normal; text-align: left; }
+.app.portal .section-label { grid-column: 1 / -1; color: var(--ink); font-size: 14px; letter-spacing: 0; text-transform: none; border: 0; }
+.app.portal .chart-head { margin-bottom: 16px; }
+.app.portal .shop:hover { transform: none; }
+.app.portal .linkrow:hover { margin-inline: 0; width: 100%; }
+.app.portal .bar button span.t { text-align: start; overflow-wrap: normal; }
+.app.portal .bar .more-toggle { display: none; }
+.app.portal .nav-overflow { display: none; }
+@media (min-width: 700px) and (max-width: 1023px) {
+  .app.portal .page { display: flex; padding-inline: 24px; }
+}
+@media (min-width: 1024px) {
+  .app.portal { grid-template-columns: 232px minmax(0,1fr); grid-template-rows: auto auto auto 1fr; }
+  .app.portal > .bar { top: 76px; height: calc(100dvh - 76px); padding: 18px 12px; }
+  .app.portal > .top { min-height: 76px; }
+  .app.portal > .page { grid-row: 4; display: flex; max-width: 1440px; padding: 26px clamp(20px,3vw,48px) 40px; }
+  .app.portal > .page.dashboard { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .app.portal > .page.dashboard > .stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+  .app.portal > .bar button.on { background: #E8F0FF; color: #1D4ED8; box-shadow: inset 3px 0 #2563EB; }
+  .app.portal > .bar button.on .ico { background: transparent; }
+  .app.portal > .bar button span.t { display: block; overflow: visible; }
+  .app.portal:not(.simple) .btn:not(.big) { min-height: 44px; font-size: 14px; }
+  .app.portal > .page:not(.dashboard) > .card { overflow-x: auto; }
+}
+@media (min-width: 1500px) {
+ .app.portal > .page.dashboard > .stat-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (max-width: 1023px) {
+  .app.portal .bar button.m-hide { display: none; }
+  .app.portal .bar button.more-toggle { display: flex; }
+  .app.portal .bar button span.t { text-align: center; overflow-wrap: anywhere; }
+  .app.portal .bar .ico { width: min(48px,100%); }
+  .app.portal .nav-overflow { display: flex; position: fixed; inset: 0 0 calc(64px + env(safe-area-inset-bottom)) 0; z-index: 20; background: #10233E66; align-items: flex-end; justify-content: center; }
+  .app.portal .nav-overflow-panel { width: min(100%,720px); max-height: 75dvh; overflow-y: auto; background: white; padding: 16px; border-radius: 16px 16px 0 0; }
+  .app.portal .nav-overflow-panel button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 12px; background: white; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); text-align: left; }
+  .app.portal .nav-overflow-panel button.on { color: var(--brand); background: var(--brand-tint); }
+  .app.portal .bar.hide-m { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app.portal *, .app.portal *::before, .app.portal *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+}
