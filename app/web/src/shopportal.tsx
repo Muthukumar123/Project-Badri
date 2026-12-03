@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Building2, Lock, Phone, UserRound, CheckCircle2, LogIn, LogOut, PackagePlus, QrCode, ReceiptIndianRupee, Store, ThumbsDown, ThumbsUp } from "lucide-react";
 import "./style.css";
-import { api, ApiErr, fmtDate, rupees } from "./api";
+import { api, ApiErr, fmtDate, rupees, toPaise } from "./api";
 import { useLang, setLang } from "./i18n";
 import { Err, Loading, Stepper, Top } from "./ui";
 import { Bell } from "./bell";
@@ -55,20 +55,20 @@ export function ShopPortal() {
     const load = useCallback(() => { api.get<any>("/api/public/shop/statement").then(setSt).catch((e) => setErr(msg(e, ta))); }, []);
     useEffect(load, [load]);
     return (
-      <div className="app portal"><Top title={ta && me.shop_ta ? me.shop_ta : me.shop} sub={me.business}
+      <div className="app portal retailer-workspace"><Top title={ta && me.shop_ta ? me.shop_ta : me.shop} sub={me.business}
         right={<><Bell base="/api/public/shop/inbox" /><button aria-label={L(W.out)} onClick={async () => { try { await api.post("/api/public/shop/logout"); } catch { /* ignore */ } onOut(); }}><LogOut size={20} aria-hidden /></button></>} />
-        <Err msg={err} />{!st ? <Loading /> : tab === "home" ? <Account st={st} /> : tab === "bills" ? <Bills st={st} reload={load} /> : tab === "paid" ? <Paid st={st} reload={load} /> : <Order st={st} reload={load} done={() => setTab("home")} />}
+        <div className="workspace-tools"><div className="workspace-location"><span>{L(W.title)}</span><strong>{L(tab==="home"?W.home:tab==="bills"?W.bills:tab==="paid"?W.paid:W.order)}</strong></div><button className="workspace-find" onClick={()=>setTab("home")}>{L(W.home)}</button></div><Err msg={err} />{!st ? <Loading /> : tab === "home" ? <Account st={st} /> : tab === "bills" ? <Bills st={st} reload={load} /> : tab === "paid" ? <Paid st={st} reload={load} /> : <Order st={st} reload={load} done={() => setTab("home")} />}
         <nav className="bar" aria-label="menu"><div>
-          {([["home", ReceiptIndianRupee, W.home], ["bills", CheckCircle2, W.bills], ["paid", ThumbsUp, W.paid], ["order", PackagePlus, W.order]] as const).map(([k, I, lbl]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><I aria-hidden /><span>{L(lbl)}</span></button>)}</div></nav></div>
+          {([["home", ReceiptIndianRupee, W.home], ["bills", CheckCircle2, W.bills], ["paid", ThumbsUp, W.paid], ["order", PackagePlus, W.order]] as const).map(([k, I, lbl]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><span className="ico"><I aria-hidden /></span><span className="t">{L(lbl)}</span></button>)}</div></nav></div>
     );
   }
   function Account({ st }: { st: any }) {
     const [amt, setAmt] = useState(""); const [err, setErr] = useState<string | null>(null);
-    const payNow = async () => { setErr(null); try { const paise = Math.round(Number(amt) * 100); const r = await api.post<{ url: string }>("/api/public/shop/pay", { amount_paise: paise }); location.href = r.url; } catch (e) { setErr(msg(e, ta)); } };
+    const payNow = async () => { setErr(null); try { const paise = toPaise(amt); const r = await api.post<{ url: string }>("/api/public/shop/pay", { amount_paise: paise }); location.href = r.url; } catch (e) { setErr(msg(e, ta)); } };
     return (
       <div className="page"><Err msg={err} /><div className="card"><div className="muted">{L(W.owe)}</div><div className="num display-xl">{rupees(st.balance_paise)}</div></div>
         {st.balance_paise > 0 && <div className="card"><h2><QrCode aria-hidden size={22} /> {L(W.pay)}</h2><label className="f">{L(W.payAmt)}<input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ""))} placeholder={String(st.balance_paise / 100)} /></label>
-          <button className="btn go block" disabled={!(Number(amt) >= 1)} onClick={payNow}>{L(W.payGo)}</button></div>}
+          <button className="btn go block" disabled={toPaise(amt) < 100} onClick={payNow}>{L(W.payGo)}</button></div>}
         <div className="card"><h2>{L(W.open)}</h2>{st.open.length === 0 && <div className="muted">{L(W.none)}</div>}
           {st.open.map((b: any) => <div className="row" key={b.invoice_id}><div className="grow"><b>{b.bill_no.split("/").pop()}</b> · {fmtDate(b.bill_date)}<div className="muted">{L(W.due)} {fmtDate(b.due_date)}{b.days_overdue > 0 ? ` · ${b.days_overdue} ${L(W.late)}` : ""}</div></div><b className="num">{rupees(b.balance_paise)}</b></div>)}</div>
         {st.credits.length > 0 && <div className="card"><h2>{L(W.credit)}</h2>{st.credits.map((c: any) => <div className="row" key={c.credit_note_no}><div className="grow">{c.credit_note_no} · {c.reason}</div><b className="num">-{rupees(c.amount_paise)}</b></div>)}</div>}
