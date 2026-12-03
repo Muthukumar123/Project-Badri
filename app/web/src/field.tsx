@@ -19,10 +19,12 @@ function DayBanner({ rows }: { rows: Visit[] }) {
   const collected = rows.reduce((a, v) => a + v.collected_paise, 0);
   const owed = rows.reduce((a, v) => a + Math.max(0, v.shop_balance_paise ?? 0), 0);
   const pct = rows.length ? Math.round((done / rows.length) * 100) : 0;
+  const speakSummary = () => speak(`${done} கடைகள் முடிந்தது. மொத்தம் ${rows.length}. வசூல் ${Math.floor(collected / 100)} ரூபாய்`);
   return (
     <div className="banner">
       <div className="kicker">{t("todayRoute")} · {fmtDate(todayISO())}</div>
-      <div className="big3">{done}/{rows.length} <span style={{ fontSize: 16, fontWeight: 600 }}>{t("shopsDone")}</span></div>
+      <div className="big3">{done}/{rows.length} <span style={{ fontSize: 16, fontWeight: 600 }}>{t("shopsDone")}</span>
+        <button className="voice-hint" style={{ marginLeft: 8, background: "rgba(255,255,255,.15)", color: "#fff" }} onClick={speakSummary}><Volume2 size={16} aria-hidden /></button></div>
       <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: pct + "%" }} /></div>
       <div className="cols"><div><span>{t("collected")}</span><b>{rupees(collected)}</b></div>{rows.some((v) => v.shop_balance_paise !== undefined) && <div><span>{t("stillOwed")}</span><b>{rupees(owed)}</b></div>}</div>
     </div>
@@ -50,7 +52,7 @@ export function Shops({ me }: { me: Me }) {
         const done = v.collected_paise > 0 || v.status === "Done", closed = v.status === "ShopClosed";
         return (
           <button key={v.visit_id} className={`shop ${closed ? "closed" : done ? "done" : ""}`} onClick={() => go(`#/shop/${v.retailer_id}`)}>
-            <div className={`avatar ${avClass(shopName(v, ta))}`} aria-hidden>{closed ? "✕" : initial(shopName(v, ta))}</div>
+            <div className={`avatar ${done ? "" : closed ? "" : avClass(shopName(v, ta))}`} aria-hidden>{closed ? "✕" : done ? "✓" : initial(shopName(v, ta))}</div>
             <div className="grow">
               <div className="name">{shopName(v, ta)}</div>
               <div className="sub">{v.village && <MapPin size={14} aria-hidden />}{[v.village, v.landmark].filter(Boolean).join(" · ")}</div>
@@ -101,7 +103,8 @@ export function Shop({ me, id }: { me: Me; id: string }) {
     <div className="page">
       <button className="btn ghost" onClick={() => go("#/today")}><ArrowLeft aria-hidden /> {t("back")}</button>
       <Err msg={err} />
-      {shop && <div className="card row"><div className="avatar" aria-hidden>{initial(shopName(shop, ta))}</div><div className="grow"><h2>{shopName(shop, ta)}</h2><div className="muted">{[shop.village, shop.landmark].filter(Boolean).join(" · ")}</div></div></div>}
+      {shop && <div className="card row"><div className="avatar" aria-hidden>{initial(shopName(shop, ta))}</div><div className="grow"><h2>{shopName(shop, ta)}</h2><div className="muted">{[shop.village, shop.landmark].filter(Boolean).join(" · ")}</div></div>
+        <button className="voice-hint" onClick={() => speak(`${shopName(shop, ta)}${dues ? `. ${ta ? "பாக்கி" : "Owes"} ${Math.floor((dues?.balance_paise ?? 0) / 100)} ${ta ? "ரூபாய்" : "rupees"}` : ""}`)} aria-label={ta ? "படித்து காட்டு" : "Read aloud"}><Volume2 size={18} aria-hidden /></button></div>}
       {dues && <div className="card">
         <div className="row"><span className="grow">{t("owes")}</span><span className={`num big-num ${dues.balance_paise > 0 ? "text-stop" : "text-go"}`}>{rupees(dues.balance_paise)}</span></div>
         {dues.received_not_cleared_paise > 0 && <div className="pill wait mt-2">{t("receivedNotCleared")}: {rupees(dues.received_not_cleared_paise)}</div>}
@@ -146,6 +149,14 @@ function ReturnGoods({ id, onSent }: { id: string; onSent: () => void }) {
       <button className="btn go big block mt-2" disabled={busy || !chosen.length} onClick={send}>{t("send")}</button></div>}</div>);
 }
 
+// ---------------------------------------------------------------- step indicator dots
+const stepList = ["amount", "mode", "detail", "check"] as const;
+function Steps({ current }: { current: string }) {
+  const idx = stepList.indexOf(current as any);
+  if (idx < 0) return null;
+  return (<div className="steps" aria-label="Progress">{stepList.map((s, i) => <div key={s} className={`dot ${i === idx ? "on" : i < idx ? "past" : ""}`} />)}</div>);
+}
+
 // ---------------------------------------------------------------- collect money: amount, how paid, check, save
 export function Collect({ id }: { id: string }) {
   const t = useT();
@@ -182,6 +193,7 @@ export function Collect({ id }: { id: string }) {
   };
   const modes = [["Cash", t("cash"), Banknote, "go"], ["Upi", t("upi"), Smartphone, "delivery"], ["Cheque", t("cheque"), FileText, "orders"], ["Bank", t("bank"), Landmark, "wait"]] as const;
   const modeName = modes.find((m) => m[0] === mode)?.[1];
+  const speakAmount = () => speak(`${Math.floor(amount / 100)} ரூபாய்${amount % 100 ? ` ${amount % 100} பைசா` : ""}`);
   if (step === "done") return (
     <div className="page"><div className="okbox display-sm text-center"><CheckCircle2 size={56} aria-hidden /><div>{t("saved")}</div><div className="num display-lg">{rupees(amount)} · {modeName}</div></div>
       <button className="btn go block" onClick={() => go("#/today")}><Store aria-hidden /> {t("shops")}</button></div>);
@@ -189,11 +201,14 @@ export function Collect({ id }: { id: string }) {
     <div className="page">
       <button className="btn ghost" onClick={() => (step === "amount" ? go(`#/shop/${id}`) : setStep(step === "check" ? (mode === "Cash" ? "mode" : "detail") : step === "detail" ? "mode" : "amount"))}><ArrowLeft aria-hidden /> {t("back")}</button>
       {shop && <h2>{shopName(shop, ta)}</h2>}
+      {dues && step === "amount" && <div className="pill stop" style={{ alignSelf: "flex-start" }}>{t("owes")} {rupees(dues.balance_paise)}</div>}
+      <Steps current={step} />
       <Err msg={err} />
       {step === "amount" && <>
         <h2>{t("amount")}</h2><div className="display" aria-live="polite">{typed(digits)}</div>
+        {amount > 0 && <button className="voice-hint" onClick={speakAmount}><Volume2 size={18} aria-hidden /> {ta ? "தொகை கேள்" : "Hear amount"}</button>}
         <NumPad value={digits} onChange={setDigits} max={12} decimal /><button className="btn go block" disabled={amount < 1} onClick={() => setStep("mode")}>{t("next")}</button></>}
-      {step === "mode" && <><h2>{t("howPaid")}</h2><div className="grid2">{modes.map(([m, label, Icon, cls]) => <button key={m} className={`btn ${cls} big`} onClick={() => { setMode(m); setStep(m === "Cash" ? "check" : "detail"); }}><Icon size={40} aria-hidden />{label}</button>)}</div></>}
+      {step === "mode" && <><h2>{t("howPaid")}</h2><div className="card text-center" style={{ marginBottom: 12 }}><div className="num display-sm">{rupees(amount)}</div></div><div className="grid2">{modes.map(([m, label, Icon, cls]) => <button key={m} className={`btn ${cls} big`} onClick={() => { setMode(m); setStep(m === "Cash" ? "check" : "detail"); }}><Icon size={40} aria-hidden />{label}</button>)}</div></>}
       {step === "detail" && <>
         {mode === "Upi" && <>
           {qrNote && <div className="err" role="alert">{qrNote}</div>}
@@ -207,7 +222,7 @@ export function Collect({ id }: { id: string }) {
       {step === "check" && <>
         <h2>{t("checkIt")}</h2>
         <div className="card text-center"><div className="num display-xl">{rupees(amount)}</div><div className="display-sm">{modeName}</div>
-          <button className="btn ghost mt-2" onClick={() => speak(`${Math.floor(amount / 100)} ரூபாய்${amount % 100 ? ` ${amount % 100} பைசா` : ""} ${modeName}`)}><Volume2 aria-hidden /> {t("listen")}</button></div>
+          <button className="voice-hint mt-2" onClick={() => speak(`${Math.floor(amount / 100)} ரூபாய்${amount % 100 ? ` ${amount % 100} பைசா` : ""} ${modeName}`)}><Volume2 size={18} aria-hidden /> {t("listen")}</button></div>
         {amount > Math.max(0, (dues?.balance_paise ?? 0) - (dues?.received_not_cleared_paise ?? 0)) && <div className="err" role="alert">{t("moreThanOwed")}: {rupees(Math.max(0, (dues?.balance_paise ?? 0) - (dues?.received_not_cleared_paise ?? 0)))}</div>}
         {allocations.out.length > 0 && <div className="card"><div className="muted">{t("paysBills")}</div>{allocations.out.map((a) => <div key={a.invoice_id} className="row"><span className="grow">{billLabel(a.bill_no)}</span><span className="num">{rupees(a.amount_paise)}</span></div>)}{allocations.advance > 0 && <div className="row"><span className="grow">{t("advance")}</span><span className="num">{rupees(allocations.advance)}</span></div>}</div>}
         <div className="grid2"><button className="btn stop big" onClick={() => setStep("amount")}><XCircle size={36} aria-hidden />{t("no")}</button><button className="btn go big" disabled={busy} onClick={save}><CheckCircle2 size={36} aria-hidden />{t("confirm")}</button></div></>}

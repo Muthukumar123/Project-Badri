@@ -204,9 +204,39 @@ p { margin: 0 0 var(--sp-3); line-height: var(--lh); }
 .big { min-height: 88px; flex-direction: column; font-size: 18px; gap: 6px; border-radius: var(--r-lg); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 
+/* ── Simple mode: larger everything for non-literate users ── */
 .simple .btn { min-height: 72px; font-size: 22px; }
 .simple .big { min-height: 120px; font-size: 24px; }
+.simple .big svg { width: 48px !important; height: 48px !important; }
 .simple body { font-size: 20px; }
+.simple .shop { padding: 16px; gap: 16px; }
+.simple .shop .name { font-size: 18px; }
+.simple .shop .sub { font-size: 15px; }
+.simple .avatar { width: 52px; height: 52px; font-size: 22px; }
+.simple .pill { font-size: 14px; padding: 5px 12px; }
+.simple .banner .big3 { font-size: 36px; }
+.simple .banner .cols b { font-size: 20px; }
+.simple .num { font-size: 20px; }
+.simple .card h2 { font-size: 20px; }
+.simple input { font-size: 20px; min-height: 52px; }
+.simple .linkrow { min-height: 56px; font-size: 18px; }
+.simple .seg button { min-height: 48px; font-size: 16px; }
+.simple .pad button { min-height: 64px; font-size: 28px; font-weight: 700; }
+.simple .display { font-size: 44px; min-height: 72px; }
+.simple .okbox { font-size: 18px; padding: 16px 18px; }
+
+/* ── Step indicator for multi-step flows ── */
+.steps { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 12px 0 16px; }
+.steps .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--border); transition: all .2s ease; }
+.steps .dot.on { width: 28px; border-radius: 8px; background: var(--brand); }
+.steps .dot.past { background: var(--go); }
+.simple .steps .dot { width: 16px; height: 16px; }
+.simple .steps .dot.on { width: 36px; }
+
+/* ── Voice hint button (small speaker icon) ── */
+.voice-hint { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 99px; background: var(--brand-tint); color: var(--brand); font-size: 13px; font-weight: 600; border: none; cursor: pointer; margin: 8px auto; }
+.voice-hint:active { transform: scale(.95); }
+.simple .voice-hint { font-size: 16px; padding: 10px 18px; }
 
 /* ==============================================================================================
    Shop cards — refined with better hover, cleaner layout
@@ -235,8 +265,11 @@ p { margin: 0 0 var(--sp-3); line-height: var(--lh); }
 .avatar.a4 { background: linear-gradient(135deg, #ECFEFF, #CFFAFE); color: #155E75; }
 
 .shop.done { border-color: var(--go); background: var(--go-tint); }
+.shop.done .avatar { background: var(--go) !important; color: #fff !important; }
 .shop.problem { border-color: var(--stop); background: var(--stop-tint); }
+.shop.problem .avatar { background: var(--stop) !important; color: #fff !important; }
 .shop.closed { opacity: .55; }
+.shop.closed .avatar { background: var(--mute) !important; color: #fff !important; }
 .shop .name { font-size: 15.5px; font-weight: 600; line-height: 1.3; }
 .shop .sub { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 4px; }
 
@@ -750,6 +783,13 @@ html[lang="ta"] .num, html[lang="ta"] input[inputmode="numeric"], html[lang="ta"
 .stat-tile:nth-child(2) .stat-icon { background: var(--go-tint); color: var(--go); }
 .stat-tile:nth-child(3) .stat-icon { background: var(--wait-tint); color: var(--wait); }
 .stat-tile:nth-child(4) .stat-icon { background: var(--stop-tint); color: var(--stop); }
+
+/* ── Stat twin layout (today vs week side by side) ── */
+.stat-twin { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.stat-col { flex: 1; min-width: 0; }
+.stat-divider { width: 1px; background: var(--border); align-self: stretch; margin: 0 var(--sp-1); }
+.stat-label { font-size: var(--fs-xs); font-weight: 600; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 3px; }
+.stat-num-sm { font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.02em; }
 
 /* ── Utility classes ── */
 .divider { margin-top: var(--sp-3); border-top: 1px solid var(--border); padding-top: var(--sp-2); }

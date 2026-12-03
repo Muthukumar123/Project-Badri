@@ -90,8 +90,18 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
     let phone: string; do { n++; phone = `90000${String(n).padStart(5, "0")}`; } while (one("SELECT 1 FROM app_user WHERE tenant_id=? AND login_phone=?", phone));   // placeholder until the real person's number is entered
     const c = await call("POST", "/api/users", { phone, user_id: u.id, display_name: u.name, roles: u.roles });
     ids.set(u.id, c.id);
-    db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0 WHERE id=?").run(hashPassword(p), c.id);
+    db.prepare("UPDATE app_user SET pin_hash=?, failed_pin_count=0, must_change_password=0 WHERE id=?").run(hashPassword(p), c.id);
   }
+  // Ensure all demo users can log in without forced password change
+  for (const u of ROLE_USERS) {
+    const p = pw.get(u.id); if (!p) continue;
+    db.prepare("UPDATE app_user SET must_change_password=0, pin_hash=? WHERE tenant_id=? AND login_id=? AND must_change_password=1").run(hashPassword(p), tenantId, u.id);
+  }
+  // Field users get Simple mode (big text, icons) + Tamil display names
+  db.prepare("UPDATE app_user SET ui_mode='Simple', display_name_ta='விஜய்', preferred_language='ta' WHERE tenant_id=? AND login_id='vijay'").run(tenantId);
+  db.prepare("UPDATE app_user SET ui_mode='Simple', display_name_ta='சந்தோஷ்', preferred_language='ta' WHERE tenant_id=? AND login_id='santhosh'").run(tenantId);
+  db.prepare("UPDATE app_user SET display_name_ta='ஆபிஸ்' WHERE tenant_id=? AND login_id='office'").run(tenantId);
+  db.prepare("UPDATE app_user SET display_name_ta='உரிமையாளர்' WHERE tenant_id=? AND login_id='owner'").run(tenantId);
   for (const s of SUPPLIERS) if (!one("SELECT 1 FROM supplier WHERE tenant_id=? AND name=?", s.name)) await call("POST", "/api/suppliers", s);
   for (const [sku, name, brand, hsn, mrp, gst] of PRODUCTS) if (!one("SELECT 1 FROM product WHERE tenant_id=? AND sku_code=?", sku)) await call("POST", "/api/products", { sku_code: sku, name, brand, hsn, mrp_paise: Math.round(mrp * 100), gst_rate_bp: gst });
   const beats: [string, string, number | undefined, string[], string][] = [["BOM", "Bommidi", undefined, BOMMIDI, "B"], ["GKR", "GK Road", undefined, GK_ROAD, "G"], ["BMP", "B.Mallapuram", 1, [], "M"]];

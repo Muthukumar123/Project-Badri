@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  AlertTriangle, ArrowRight, ClipboardCheck, FileText, HandCoins, IndianRupee,
+  AlertTriangle, ArrowRight, Calendar, ClipboardCheck, FileText, HandCoins, IndianRupee,
   MapPin, PackagePlus, PiggyBank, ThumbsDown, TrendingDown, TrendingUp, Truck, Wallet,
 } from "lucide-react";
 import { api, ApiErr, rupees } from "./api";
@@ -14,9 +14,11 @@ const W = {
   greetMorn: { ta: "காலை வணக்கம்", en: "Good morning" },
   greetAftn: { ta: "மதிய வணக்கம்", en: "Good afternoon" },
   greetEve:  { ta: "மாலை வணக்கம்", en: "Good evening" },
-  sales: { ta: "இன்றைய விற்பனை", en: "Today's sales" },
+  today: { ta: "இன்று", en: "Today" },
+  thisWeek: { ta: "இந்த வாரம்", en: "This week" },
+  sales: { ta: "விற்பனை", en: "Sales" },
   bills: { ta: "பில்கள்", en: "bills" },
-  collected: { ta: "இன்றைய வசூல்", en: "Collected" },
+  collected: { ta: "வசூல்", en: "Collected" },
   cash: { ta: "ரொக்கம்", en: "cash" },
   dues: { ta: "மொத்த பாக்கி", en: "Total dues" },
   overdue: { ta: "கெடு தாண்டியது", en: "Overdue" },
@@ -52,7 +54,7 @@ function greeting(ta: boolean): string {
   return ta ? W.greetEve.ta : W.greetEve.en;
 }
 
-/** Owner dashboard — today in rupees, action items, charts, map */
+/** Owner dashboard — today + week stats, action items, charts, map */
 export function Home() {
   const [lang] = useLang();
   const ta = lang === "ta";
@@ -107,30 +109,58 @@ export function Home() {
       {/* ---- Greeting ---- */}
       <h2 className="mt-1 full-w">{greeting(ta)} 👋</h2>
 
-      {/* ---- Stat tiles — 4-col on desktop ---- */}
+      {/* ---- Today + Week twin stat tiles ---- */}
       <div className="grid2 stat-grid">
+        {/* Sales: today vs week */}
         <div className="card stat-tile">
-          <div className="stat-icon"><IndianRupee size={20} /></div>
-          <div className="muted">{L(W.sales)}</div>
-          <div className="num stat-num">₹<AnimatedNumber value={Math.round(d.sales_paise / 100)} /></div>
-          <div className="wrap-row">
-            <span className="muted">{d.bills} {L(W.bills)}</span>
-            {weekPaise.length > 1 && <SparkLine data={weekPaise} color="#2563EB" />}
+          <div className="stat-icon" style={{background:"#DBEAFE"}}><IndianRupee size={20} color="#2563EB" /></div>
+          <div className="stat-twin">
+            <div className="stat-col">
+              <div className="stat-label">{L(W.today)}</div>
+              <div className="num stat-num">₹<AnimatedNumber value={Math.round(d.sales_paise / 100)} /></div>
+              <div className="muted">{d.bills} {L(W.bills)}</div>
+            </div>
+            <div className="stat-divider" />
+            <div className="stat-col">
+              <div className="stat-label muted"><Calendar size={12} /> {L(W.thisWeek)}</div>
+              <div className="num stat-num-sm">₹<AnimatedNumber value={Math.round((d.week_sales_paise ?? 0) / 100)} /></div>
+              <div className="muted">{d.week_bills ?? 0} {L(W.bills)}</div>
+            </div>
           </div>
+          <div className="stat-label" style={{marginTop:6}}>{L(W.sales)}</div>
+          {weekPaise.length > 1 && <SparkLine data={weekPaise} color="#2563EB" />}
         </div>
+
+        {/* Collections: today vs week */}
         <div className="card stat-tile">
-          <div className="stat-icon"><PiggyBank size={20} /></div>
-          <div className="muted">{L(W.collected)}</div>
-          <div className="num stat-num">₹<AnimatedNumber value={Math.round(d.collected_paise / 100)} /></div>
-          <div className="muted">{rupees(d.collected_cash_paise)} {L(W.cash)}</div>
+          <div className="stat-icon" style={{background:"#DCFCE7"}}><PiggyBank size={20} color="#16A34A" /></div>
+          <div className="stat-twin">
+            <div className="stat-col">
+              <div className="stat-label">{L(W.today)}</div>
+              <div className="num stat-num">₹<AnimatedNumber value={Math.round(d.collected_paise / 100)} /></div>
+              <div className="muted">{rupees(d.collected_cash_paise)} {L(W.cash)}</div>
+            </div>
+            <div className="stat-divider" />
+            <div className="stat-col">
+              <div className="stat-label muted"><Calendar size={12} /> {L(W.thisWeek)}</div>
+              <div className="num stat-num-sm">₹<AnimatedNumber value={Math.round((d.week_collected_paise ?? 0) / 100)} /></div>
+            </div>
+          </div>
+          <div className="stat-label" style={{marginTop:6}}>{L(W.collected)}</div>
         </div>
+
+        {/* Total dues */}
         <div className="card stat-tile">
-          <div className="stat-icon"><Wallet size={20} /></div>
+          <div className="stat-icon" style={{background:"#FEF3C7"}}><Wallet size={20} color="#D97706" /></div>
           <div className="muted">{L(W.dues)}</div>
           <div className="num stat-num">₹<AnimatedNumber value={Math.round(d.dues_paise / 100)} /></div>
         </div>
+
+        {/* Overdue */}
         <div className="card stat-tile">
-          <div className="stat-icon"><TrendingDown size={20} /></div>
+          <div className="stat-icon" style={{background: d.overdue_paise > 0 ? "#FEE2E2" : "#DCFCE7"}}>
+            <TrendingDown size={20} color={d.overdue_paise > 0 ? "#DC2626" : "#16A34A"} />
+          </div>
           <div className="muted">{L(W.overdue)}</div>
           <div className={"num stat-num" + (d.overdue_paise > 0 ? " text-stop" : "")}>
             ₹<AnimatedNumber value={Math.round(d.overdue_paise / 100)} />

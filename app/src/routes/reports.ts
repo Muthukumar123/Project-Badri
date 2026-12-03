@@ -122,9 +122,12 @@ export function reportRoutes(app: FastifyInstance) {
     const collected = c.db.prepare("SELECT COALESCE(SUM(amount_paise),0) paise, COALESCE(SUM(CASE WHEN mode='Cash' THEN amount_paise ELSE 0 END),0) cash FROM receipt WHERE tenant_id=? AND business_date=? AND status NOT IN ('Failed','Cancelled','Reversed')").get(t, today) as any;
     const dues = c.db.prepare("SELECT COALESCE(SUM(balance_paise),0) total, COALESCE(SUM(CASE WHEN due_date<? THEN balance_paise ELSE 0 END),0) overdue, COUNT(DISTINCT CASE WHEN due_date<? THEN retailer_id END) overdue_shops FROM v_invoice_balance WHERE tenant_id=? AND balance_paise>0").get(today, today, t) as any;
     const week = c.db.prepare("SELECT bill_date d, SUM(total_paise) paise FROM sales_invoice WHERE tenant_id=? AND bill_date>? AND status<>'Cancelled' GROUP BY bill_date ORDER BY bill_date").all(t, addDays(today, -7)) as any[];
+    const weekSales = c.db.prepare("SELECT COALESCE(SUM(total_paise),0) paise, COUNT(*) bills FROM sales_invoice WHERE tenant_id=? AND bill_date>? AND status<>'Cancelled'").get(t, addDays(today, -7)) as any;
+    const weekCollected = c.db.prepare("SELECT COALESCE(SUM(amount_paise),0) paise FROM receipt WHERE tenant_id=? AND business_date>? AND status NOT IN ('Failed','Cancelled','Reversed')").get(t, addDays(today, -7)) as any;
     return {
       today, sales_paise: sales.paise, bills: sales.bills, collected_paise: collected.paise, collected_cash_paise: collected.cash,
       dues_paise: dues.total, overdue_paise: dues.overdue, overdue_shops: dues.overdue_shops,
+      week_sales_paise: weekSales.paise, week_bills: weekSales.bills, week_collected_paise: weekCollected.paise,
       waiting: {
         new_orders: n("SELECT COUNT(*) n FROM sales_order WHERE tenant_id=? AND status='New'"),
         handovers: n("SELECT COUNT(*) n FROM cash_handover WHERE tenant_id=? AND status='Submitted'"),
