@@ -1,0 +1,997 @@
+# Badri TradeFlow — data model v3 (single source of truth).
+# Run:  python3 db/generate.py   ->  db/schema.sqlite.sql  db/schema.azuresql.sql  db/ERD.md
+#
+# Conventions
+#  * Every table has id + tenant_id (except `tenant`) and a composite FK (tenant_id, x_id) -> parent(tenant_id, id),
+#    so a row can never point at another tenant's row.
+#  * Money = whole PAISE in BIGINT (₹1 = 100). Quantity = whole PIECES (base unit) in BIGINT. Tax rate = basis points (5% = 500).
+#  * Journals (ar_entry, ap_entry, stock_movement, audit_event) are append-only: corrections are reversal rows.
+#  * Column types: id ref(T) text(n) money pcs int bp real bool date ts json enum(A|B)
+#  * Flags: null  default=V  unique  >0  >=0  <>0  computed=EXPR
+# ----------------------------------------------------------------------------------------------------
+
+# ===== A. Platform, identity, settings =========================================================
+table tenant notenant "One trader business (a SaaS customer)"
+  name text(120)
+  legal_name text(200) null
+  gstin text(15) null
+  state_code text(2) default='33'
+  default_language enum(ta|en) default='ta'
+  timezone text(40) default='Asia/Kolkata'
+  district text(60) null
+  address text(300) null
+  bank_name text(80) null
+  bank_account text(30) null
+  ifsc text(11) null
+  owner_phone text(15) null
+  onboarding_status enum(Signup|Setup|Live|Churned) default='Signup'
+  status enum(Active|Suspended|Closed) default='Active'
+
+table plan notenant "A subscription plan the SaaS operator sells (limits and features)"
+  code text(30) unique
+  name text(60)
+  name_ta text(60) null
+  monthly_paise money >=0
+  yearly_paise money >=0
+  max_users int >0
+  max_retailers int >0
+  max_ocr_pages_month int >=0
+  max_whatsapp_month int >=0
+  features_json json
+  is_active bool default=1
+
+table platform_user notenant "Staff of the SaaS operator (not a trader's staff)"
+  login_phone text(15) unique
+  display_name text(100)
+  role enum(PlatformAdmin|Support|Billing|SalesPartner)
+  status enum(Active|Disabled) default='Active'
+
+table subscription "A trader's plan. Only one live subscription per tenant"
+  plan_id gref(plan)
+  billing_cycle enum(Monthly|Yearly) default='Monthly'
+  status enum(Trial|Active|PastDue|Suspended|Cancelled) default='Trial'
+  seats int >0
+  period_start date
+  period_end date null
+  trial_ends_at date null
+  grace_until date null
+  auto_renew bool default=1
+  mandate_ref text(80) null
+  external_ref text(80) null
+  uniqueif(tenant_id | status IN ('Trial','Active','PastDue'))
+
+table subscription_invoice "What we bill a trader for the subscription (GST invoice)"
+  invoice_no text(30)
+  subscription_id ref(subscription)
+  period_start date
+  period_end date
+  amount_paise money >=0
+  gst_paise money >=0
+  total_paise money computed=amount_paise + gst_paise
+  status enum(Due|Paid|Failed|Void) default='Due'
+  paid_at ts null
+  payment_ref text(80) null
+  unique(tenant_id, invoice_no)
+
+table usage_counter "Metered usage per month, checked against plan limits"
+  period text(7)
+  metric enum(ActiveUsers|Retailers|OcrPages|WhatsAppMessages|Invoices|Receipts)
+  value_count bigint default=0
+  unique(tenant_id, period, metric)
+
+table support_access_grant "A trader owner lets the operator's support staff look at their data for a limited time"
+  platform_user_id gref(platform_user)
+  granted_by ref(app_user)
+  reason text(300)
+  expires_at ts
+  revoked_at ts null
+
+table app_user "A person who signs in: owner, accounts, salesman, warehouse, driver"
+  login_id text(40)
+  login_phone text(15)
+  display_name text(100)
+  display_name_ta text(100) null
+  preferred_language enum(ta|en) default='ta'
+  ui_mode enum(Simple|Standard) default='Standard'
+  photo_key text(300) null
+  external_subject text(200) null
+  pin_hash text(200) null
+  failed_pin_count int default=0
+  locked_until ts null
+  status enum(Active|Disabled) default='Active'
+  must_change_password bool default=0
+  last_login_at ts null
+  unique(tenant_id, login_phone)
+  unique(tenant_id, login_id)
+  uniqueif(tenant_id, external_subject | external_subject IS NOT NULL)
+
+table user_role noid "Which roles a user holds (one person can hold several)"
+  user_id ref(app_user)
+  role enum(Owner|Manager|Accounts|Cashier|Purchase|Warehouse|Packer|Salesman|Delivery|Supervisor|Auditor)
+  pk(user_id, role)
+
+table role_permission noid "What each role may do in this business (owner can adjust). Defaults ship with the product"
+  role enum(Owner|Manager|Accounts|Cashier|Purchase|Warehouse|Packer|Salesman|Delivery|Supervisor|Auditor)
+  permission_code text(60)
+  allowed bool default=1
+  pk(tenant_id, role, permission_code)
+
+table device "A phone or browser a user signs in on; can be revoked if lost"
+  user_id ref(app_user)
+  label text(60)
+  platform enum(Android|iOS|Web) default='Android'
+  push_token text(300) null
+  last_seen_at ts null
+  status enum(Active|Revoked) default='Active'
+
+table tenant_policy noid "Owner-approved business rules (cash tolerance, posting policy, ...)"
+  policy_key text(60)
+  policy_value text(300)
+  pk(tenant_id, policy_key)
+
+table number_series "Gap-free numbering per tenant, series and financial year"
+  series_code enum(RECEIPT|INVOICE|ORDER|HANDOVER|GRN|CREDITNOTE|PAYMENT|DEPOSIT|PO|SUPPAY|PRETURN)
+  fiscal_year text(7)
+  prefix text(10)
+  next_no bigint default=1
+  unique(tenant_id, series_code, fiscal_year)
+
+# ===== B. Masters ==============================================================================
+table beat "A route (e.g. Bommidi, GK Road, B.Mallapuram weekly Monday)"
+  code text(30)
+  name text(100)
+  name_ta text(100) null
+  weekday int null
+  is_active bool default=1
+  check(weekday IS NULL OR (weekday BETWEEN 0 AND 6))
+  unique(tenant_id, code)
+
+table beat_staff "Who may work a beat. The API checks this on every call"
+  beat_id ref(beat)
+  user_id ref(app_user)
+  duty enum(Salesman|Delivery)
+  valid_from date
+  valid_to date null
+  unique(tenant_id, beat_id, user_id, duty, valid_from)
+
+table retailer "A shop that buys on credit"
+  code text(30)
+  name text(150)
+  name_ta text(150) null
+  owner_name text(100) null
+  phone text(15) null
+  whatsapp_phone text(15) null
+  address text(300) null
+  village text(100) null
+  pincode text(6) null
+  gstin text(15) null
+  beat_id ref(beat) null
+  beat_seq int null
+  credit_limit_paise money default=0
+  credit_days int default=0
+  photo_key text(300) null
+  landmark text(200) null
+  status enum(Active|Blocked|Closed) default='Active'
+  latitude real null
+  longitude real null
+  note text(500) null
+  search_text text(400) null
+  unique(tenant_id, code)
+  index(tenant_id, beat_id, beat_seq)
+  index(tenant_id, search_text)
+
+table retailer_access "A shop owner's own sign-in (WhatsApp link or phone code) to see bills, pay, re-order"
+  retailer_id ref(retailer)
+  phone text(15)
+  token_hash text(100) null
+  expires_at ts null
+  last_used_at ts null
+  failed_count int default=0
+  locked_until ts null
+  status enum(Active|Revoked) default='Active'
+  unique(tenant_id, phone)
+
+table retailer_alias "Spellings seen on paper (Sakthi (+), RM, S/M) so scans match the right shop"
+  retailer_id ref(retailer)
+  alias_text text(150)
+  alias_norm text(150)
+  unique(tenant_id, alias_norm)
+
+table supplier "A company we buy from"
+  code text(30)
+  name text(150)
+  gstin text(15) null
+  phone text(15) null
+  address text(300) null
+  payment_terms_days int default=0
+  bank_name text(80) null
+  ifsc text(11) null
+  account_last4 text(4) null
+  status enum(Active|Blocked) default='Active'
+  unique(tenant_id, code)
+
+table warehouse "A stock location"
+  name text(100)
+  is_default bool default=0
+
+table bank_account "The business's own account where UPI, bank and cash deposits land"
+  label text(60)
+  bank_name text(80)
+  account_last4 text(4)
+  ifsc text(11) null
+  upi_id text(80) null
+  purpose enum(Collections|Payments|Both) default='Both'
+  is_active bool default=1
+
+table product "A saleable item (SKU)"
+  sku_code text(40)
+  barcode text(40) null
+  name text(200)
+  name_ta text(200) null
+  brand text(80) null
+  hsn text(8)
+  base_uom text(10) default='PCS'
+  mrp_paise money >=0
+  gst_rate_bp int >=0
+  is_active bool default=1
+  unique(tenant_id, sku_code)
+  index(tenant_id, barcode)
+
+table product_pack "Case/box sizes in pieces"
+  product_id ref(product)
+  pack_name text(20)
+  pcs_per_pack int >0
+  unique(tenant_id, product_id, pack_name)
+
+table product_alias "Supplier invoice wording mapped to our product"
+  product_id ref(product)
+  supplier_id ref(supplier) null
+  alias_text text(250)
+  index(tenant_id, alias_text)
+
+table tax_rate_history "GST rate by effective date"
+  product_id ref(product)
+  rate_bp int >=0
+  valid_from date
+  unique(tenant_id, product_id, valid_from)
+
+table stock_batch "Batch and expiry of a product"
+  product_id ref(product)
+  batch_no text(40)
+  mfg_date date null
+  expiry_date date null
+  unique(tenant_id, product_id, batch_no)
+
+# ===== C. Paper and photo documents ===============================================================
+table document "An uploaded file: a wholesale (supplier) invoice for OCR, or a proof photo"
+  doc_type enum(SupplierInvoice|ProofPhoto|UpiScreenshot|ChequePhoto|Other)
+  status enum(Uploaded|Extracting|NeedsReview|Verified|Rejected|Duplicate) default='Uploaded'
+  blob_key text(300)
+  sha256 text(64)
+  mime_type text(60)
+  page_count int default=1
+  source_channel enum(App|WhatsApp|Email|Scanner) default='App'
+  uploaded_by ref(app_user)
+  verified_by ref(app_user) null
+  verified_at ts null
+  reject_reason text(300) null
+  unique(tenant_id, sha256)
+
+table document_page "One page image with its rotation"
+  document_id ref(document)
+  page_no int >0
+  blob_key text(300)
+  rotation_deg int default=0
+  unique(tenant_id, document_id, page_no)
+
+table document_extraction "What OCR or e-invoice parsing read (raw, never posted directly)"
+  document_id ref(document)
+  engine text(40)
+  extracted_json json
+  confidence int null
+
+table document_issue "Problems found on a document that a person must resolve"
+  document_id ref(document)
+  severity enum(Info|Warning|Blocker)
+  code text(40)
+  message text(300)
+  resolved_by ref(app_user) null
+  resolved_at ts null
+  resolution_note text(300) null
+
+table claimed_total "The printed total on a supplier invoice versus what the system adds up"
+  document_id ref(document)
+  label text(60)
+  claimed_paise money
+  computed_paise money
+  difference_paise money computed=claimed_paise - computed_paise
+  resolution enum(Open|AcceptedComputed|AcceptedClaimed|Corrected) default='Open'
+  resolved_by ref(app_user) null
+  resolution_note text(300) null
+
+# ===== D. Sales: orders, bills, delivery ============================================================
+table retailer_visit "One shop on one day. Orders, bills, delivery and money for that shop and day hang off it"
+  retailer_id ref(retailer)
+  visit_date date
+  beat_id ref(beat) null
+  assigned_to ref(app_user) null
+  seq int null
+  status enum(Planned|InProgress|Done|ShopClosed|Skipped) default='Planned'
+  note text(300) null
+  unique(tenant_id, retailer_id, visit_date)
+  index(tenant_id, visit_date, beat_id, seq)
+
+table order_inbox "A raw request (WhatsApp text, voice note, phone call) waiting for staff to turn into an order"
+  retailer_id ref(retailer) null
+  channel enum(WhatsApp|Phone|RetailerLink|Office)
+  raw_text text(1000) null
+  voice_key text(300) null
+  from_phone text(15) null
+  status enum(New|Converted|Dismissed) default='New'
+  converted_order_id id null
+  handled_by ref(app_user) null
+  index(tenant_id, status)
+
+table sales_order "What a shop asked for. Several orders for the same shop and day group under one visit"
+  order_no text(30)
+  retailer_id ref(retailer)
+  visit_id ref(retailer_visit) null
+  beat_id ref(beat) null
+  order_date date
+  delivery_date date
+  channel enum(Salesman|Phone|WhatsApp|RetailerLink|Office) default='Salesman'
+  status enum(New|Confirmed|Picking|Packed|Invoiced|Delivered|PartDelivered|OnHold|Cancelled) default='New'
+  taken_by ref(app_user)
+  note text(300) null
+  unique(tenant_id, order_no)
+
+table sales_order_line "Order line in pieces"
+  order_id ref(sales_order)
+  line_no int >0
+  product_id ref(product)
+  qty_pcs pcs >0
+  picked_pcs pcs default=0
+  short_reason text(100) null
+  rate_paise money >=0
+  check(picked_pcs <= qty_pcs)
+  unique(tenant_id, order_id, line_no)
+
+table sales_invoice "A bill to a shop. Opening-balance bills come from the old books"
+  fiscal_year text(7)
+  bill_no text(30)
+  retailer_id ref(retailer)
+  bill_date date
+  due_date date
+  beat_id ref(beat) null
+  salesman_id ref(app_user) null
+  order_id ref(sales_order) null
+  visit_id ref(retailer_visit) null
+  origin enum(Billing|OpeningBalance|Imported) default='Billing'
+  status enum(Issued|OutForDelivery|Delivered|PartDelivered|Returned|Cancelled) default='Issued'
+  taxable_paise money >=0
+  tax_paise money >=0
+  round_off_paise money default=0
+  total_paise money computed=taxable_paise + tax_paise + round_off_paise
+  pdf_key text(300) null
+  created_by ref(app_user)
+  unique(tenant_id, fiscal_year, bill_no)
+  index(tenant_id, retailer_id, due_date)
+
+table sales_invoice_line "Bill line"
+  invoice_id ref(sales_invoice)
+  line_no int >0
+  product_id ref(product)
+  batch_id ref(stock_batch) null
+  qty_pcs pcs >0
+  free_pcs pcs default=0
+  rate_paise money >=0
+  discount_paise money default=0
+  gst_rate_bp int >=0
+  taxable_paise money >=0
+  tax_paise money >=0
+  unique(tenant_id, invoice_id, line_no)
+
+table delivery "A delivery run for a beat on a day"
+  delivery_date date
+  beat_id ref(beat)
+  driver_id ref(app_user) null
+  vehicle_no text(15) null
+  status enum(Planned|OutForDelivery|Completed|Cancelled) default='Planned'
+
+table delivery_stop "One shop on the run (all of that shop's bills for the day): delivered, part delivered, closed, refused"
+  delivery_id ref(delivery)
+  visit_id ref(retailer_visit)
+  retailer_id ref(retailer)
+  seq int
+  status enum(Pending|Delivered|PartDelivered|Returned|ShopClosed|Refused) default='Pending'
+  delivered_at ts null
+  receiver_name text(100) null
+  pod_photo_key text(300) null
+  note text(300) null
+  unique(tenant_id, delivery_id, visit_id)
+
+table delivery_stop_line "What actually reached the shop"
+  stop_id ref(delivery_stop)
+  invoice_line_id ref(sales_invoice_line)
+  qty_delivered pcs >=0
+  qty_short pcs default=0
+  qty_damaged pcs default=0
+
+table sales_return "Goods a shop sent back"
+  retailer_id ref(retailer)
+  invoice_id ref(sales_invoice) null
+  return_date date
+  status enum(Requested|Approved|Received|Rejected) default='Requested'
+  reason text(300)
+  created_by ref(app_user)
+
+table sales_return_line "Returned item and its disposition"
+  return_id ref(sales_return)
+  product_id ref(product)
+  batch_id ref(stock_batch) null
+  qty_pcs pcs >0
+  disposition enum(Resaleable|Damaged|Expired)
+
+table credit_note "Reduces what a shop owes (return, price difference, scheme)"
+  credit_note_no text(30)
+  retailer_id ref(retailer)
+  invoice_id ref(sales_invoice) null
+  return_id ref(sales_return) null
+  reason enum(Return|PriceDifference|Damage|Scheme|Other)
+  amount_paise money >0
+  status enum(Draft|Approved|Applied|Cancelled) default='Draft'
+  created_by ref(app_user)
+  approved_by ref(app_user) null
+  unique(tenant_id, credit_note_no)
+
+# ===== E. Money collection (the core workflow) =======================================================
+table receipt "Money a salesman took from a shop. One row per collection. Not yet in the books until cleared"
+  receipt_no text(30) null
+  retailer_id ref(retailer)
+  collected_by ref(app_user)
+  beat_id ref(beat) null
+  visit_id ref(retailer_visit) null
+  business_date date
+  captured_at ts
+  amount_paise money >0
+  mode enum(Cash|Upi|Bank|Cheque)
+  status enum(Captured|InHandover|Cleared|Failed|Cancelled|Reversed) default='Captured'
+  source enum(Field|Office) default='Field'
+  client_op_id text(60)
+  device_id ref(device) null
+  proof_doc_id ref(document) null
+  latitude real null
+  longitude real null
+  share_status enum(NotShared|Sent|Viewed|Acknowledged) default='NotShared'
+  shared_at ts null
+  cleared_at ts null
+  cleared_by ref(app_user) null
+  cancelled_by ref(app_user) null
+  cancel_reason text(300) null
+  note text(300) null
+  unique(tenant_id, client_op_id)
+  uniqueif(tenant_id, receipt_no | receipt_no IS NOT NULL)
+  check(status <> 'Cleared' OR cleared_at IS NOT NULL)
+  check(status NOT IN ('Cancelled','Reversed') OR cancel_reason IS NOT NULL)
+  index(tenant_id, retailer_id, status)
+  index(tenant_id, collected_by, business_date, status)
+
+table receipt_allocation "Which bill(s) a receipt pays. A bill not yet in the system is held by its old number"
+  receipt_id ref(receipt)
+  invoice_id ref(sales_invoice) null
+  legacy_bill_no text(30) null
+  amount_paise money >0
+  status enum(Proposed|Posted|Reversed) default='Proposed'
+  check(invoice_id IS NOT NULL OR legacy_bill_no IS NOT NULL)
+  index(tenant_id, receipt_id)
+  index(tenant_id, invoice_id)
+
+table bank_transaction "A line from the bank statement (imported)"
+  bank_account_id ref(bank_account)
+  txn_date date
+  direction enum(Credit|Debit)
+  amount_paise money >0
+  reference text(60) null
+  narration text(300) null
+  import_batch text(40) null
+  status enum(Unmatched|Matched|Ignored) default='Unmatched'
+  matched_by ref(app_user) null
+  index(tenant_id, bank_account_id, txn_date, amount_paise)
+
+table upi_detail "Extra facts for a UPI/bank receipt. Cleared only after a matching bank credit or owner-verified entry"
+  receipt_id ref(receipt)
+  utr text(30) null
+  payer_vpa text(80) null
+  screenshot_key text(300) null
+  paid_to_account_id ref(bank_account) null
+  verification enum(Pending|Verified|Failed) default='Pending'
+  bank_txn_id ref(bank_transaction) null
+  verified_by ref(app_user) null
+  verified_at ts null
+  unique(tenant_id, receipt_id)
+  uniqueif(tenant_id, utr | utr IS NOT NULL)
+
+table payment_request "A pay link sent to a shop for one amount. The shop pays by UPI straight into the trader's account, then tells us the UTR"
+  retailer_id ref(retailer)
+  invoice_id ref(sales_invoice) null
+  bank_account_id ref(bank_account)
+  amount_paise money >0
+  token_hash text(100)
+  status enum(Open|Claimed|Cancelled|Expired) default='Open'
+  expires_at ts
+  claimed_utr text(30) null
+  claimed_at ts null
+  receipt_id ref(receipt) null
+  created_by ref(app_user)
+  note text(200) null
+  unique(token_hash)
+
+table contact_pref "How to reach one shop or one staff member: email address, language, and whether they agreed to email or WhatsApp"
+  retailer_id ref(retailer) null
+  user_id ref(app_user) null
+  email text(200) null
+  language enum(ta|en|both) default='both'
+  email_on bool default=1
+  whatsapp_on bool default=0
+  check(retailer_id IS NOT NULL OR user_id IS NOT NULL)
+  uniqueif(tenant_id, retailer_id | retailer_id IS NOT NULL)
+  uniqueif(tenant_id, user_id | user_id IS NOT NULL)
+
+table shop_confirmation "A shop's own yes or no from its sign-in: the goods reached it, or it did pay"
+  retailer_id ref(retailer)
+  kind enum(Delivery|Payment)
+  invoice_id ref(sales_invoice) null
+  receipt_id ref(receipt) null
+  agreed bool
+  note text(300) null
+  uniqueif(tenant_id, kind, invoice_id | invoice_id IS NOT NULL)
+  uniqueif(tenant_id, receipt_id | receipt_id IS NOT NULL)
+
+table password_reset "A one-time code emailed to a staff member who forgot their password"
+  user_id ref(app_user)
+  code_hash text(100)
+  expires_at ts
+  tries int default=0
+  used_at ts null
+
+table inbox_item "A message shown inside the portal (the bell). One per person; the shop has its own. Always on, no switch"
+  to_user_id ref(app_user) null
+  to_retailer_id ref(retailer) null
+  template_code text(40)
+  title_ta text(200)
+  title_en text(200)
+  body_ta text(1500)
+  body_en text(1500)
+  read_at ts null
+  dedupe_key text(160) null
+  uniqueif(tenant_id, dedupe_key | dedupe_key IS NOT NULL)
+  index(tenant_id, to_user_id, read_at)
+  index(tenant_id, to_retailer_id, read_at)
+
+table message_out "Every confirmation we try to send by email or WhatsApp, and what happened to it"
+  to_retailer_id ref(retailer) null
+  to_user_id ref(app_user) null
+  channel enum(Email|WhatsApp)
+  to_address text(200)
+  template_code text(40)
+  language enum(ta|en|both)
+  subject text(200) null
+  body text(1500)
+  params_json json null
+  status enum(Queued|Sent|Failed|Skipped) default='Queued'
+  attempts int default=0
+  next_attempt_at ts null
+  last_error text(300) null
+  sent_at ts null
+  provider_ref text(100) null
+  dedupe_key text(160) null
+  uniqueif(tenant_id, dedupe_key | dedupe_key IS NOT NULL)
+  index(tenant_id, status, next_attempt_at)
+  index(tenant_id, created_at)
+
+table cheque_detail "A cheque: received, deposited, cleared or bounced"
+  receipt_id ref(receipt)
+  cheque_no text(12)
+  cheque_bank text(80)
+  cheque_date date
+  status enum(Received|Deposited|Cleared|Bounced) default='Received'
+  deposited_at ts null
+  cleared_at ts null
+  bounce_reason text(200) null
+  bounce_charge_paise money default=0
+  unique(tenant_id, receipt_id)
+
+table cash_handover "End of beat: the salesman counts the bag and hands it over"
+  handover_no text(30)
+  salesman_id ref(app_user)
+  business_date date
+  status enum(Draft|Submitted|Approved|Rejected|RecountRequested) default='Draft'
+  expected_paise money default=0
+  notes_paise money default=0
+  coins_paise money default=0
+  counted_paise money computed=notes_paise + coins_paise
+  difference_paise money computed=notes_paise + coins_paise - expected_paise
+  submitted_at ts null
+  reviewed_by ref(app_user) null
+  reviewed_at ts null
+  reason text(300) null
+  review_note text(300) null
+  unique(tenant_id, handover_no)
+  check(status NOT IN ('Approved','Rejected') OR reviewed_by IS NOT NULL)
+  index(tenant_id, salesman_id, business_date)
+
+table cash_handover_receipt noid "Cash receipts inside a handover. A receipt can be in only one live handover"
+  handover_id ref(cash_handover)
+  receipt_id ref(receipt)
+  is_active bool default=1
+  pk(handover_id, receipt_id)
+  uniqueif(tenant_id, receipt_id | is_active = 1)
+
+table cash_denomination "Note counts"
+  handover_id ref(cash_handover)
+  denomination int
+  note_count int >=0
+  check(denomination IN (2000,500,200,100,50,20,10,5,2,1))
+  unique(tenant_id, handover_id, denomination)
+
+table cash_adjustment "Things in the bag that are not collections: fuel paid, extra cash, unknown (the Others box)"
+  handover_id ref(cash_handover)
+  kind enum(Expense|ExtraCash|NotMoney|Unknown)
+  retailer_id ref(retailer) null
+  amount_paise money >0
+  note text(200) null
+  classified_by ref(app_user) null
+
+table cash_shortage "A shortage (positive) or excess (negative) the owner must decide on"
+  handover_id ref(cash_handover)
+  salesman_id ref(app_user)
+  amount_paise bigint <>0
+  status enum(Open|Recovered|WrittenOff|Waived) default='Open'
+  decided_by ref(app_user) null
+  decided_at ts null
+  decision_note text(300) null
+
+table cash_deposit "Cash banked from approved handovers"
+  deposit_no text(30)
+  bank_account_id ref(bank_account)
+  deposit_date date
+  amount_paise money >0
+  slip_key text(300) null
+  status enum(Prepared|Deposited|Confirmed) default='Prepared'
+  prepared_by ref(app_user)
+  confirmed_txn_id ref(bank_transaction) null
+  unique(tenant_id, deposit_no)
+
+table cash_deposit_handover noid "Which handovers a deposit contains"
+  deposit_id ref(cash_deposit)
+  handover_id ref(cash_handover)
+  pk(deposit_id, handover_id)
+  unique(tenant_id, handover_id)
+
+table earlier_collection "HC: money the old paper books say was taken earlier (opening data). Counts only after the owner accepts it"
+  retailer_id ref(retailer)
+  invoice_id ref(sales_invoice) null
+  legacy_bill_no text(30) null
+  amount_paise money >0
+  source_marker text(20) default='HC'
+  status enum(Unproven|Accepted|Rejected) default='Unproven'
+  created_by ref(app_user)
+  decided_by ref(app_user) null
+  decided_at ts null
+  decision_reason text(300) null
+  check(invoice_id IS NOT NULL OR legacy_bill_no IS NOT NULL)
+  check(status = 'Unproven' OR (decided_by IS NOT NULL AND decision_reason IS NOT NULL))
+
+table retailer_dispute "A shop says a receipt or bill is wrong"
+  retailer_id ref(retailer)
+  receipt_id ref(receipt) null
+  invoice_id ref(sales_invoice) null
+  raised_via enum(Link|Phone|Salesman|Office)
+  status enum(Open|Investigating|Resolved|Rejected) default='Open'
+  description text(500)
+  resolved_by ref(app_user) null
+  resolved_at ts null
+  resolution text(300) null
+
+table approval_request "Anything a second person must approve"
+  kind enum(CashClose|EarlierCollection|ReceiptReversal|CreditNote|StockAdjustment|SupplierPayment|ShortageDecision|OpeningBalance)
+  entity_type text(40)
+  entity_id id
+  requested_by ref(app_user)
+  amount_paise money null
+  status enum(Pending|Approved|Rejected|Cancelled) default='Pending'
+  decided_by ref(app_user) null
+  decided_at ts null
+  decision_reason text(300) null
+  index(tenant_id, status, kind)
+
+table day_close "The owner's close of a business day. A closed day cannot be edited, only reversed"
+  business_date date
+  status enum(Open|Closed|Reopened) default='Open'
+  cash_cleared_paise money default=0
+  digital_cleared_paise money default=0
+  pending_paise money default=0
+  closed_by ref(app_user) null
+  closed_at ts null
+  note text(300) null
+  unique(tenant_id, business_date)
+
+# ===== F. Retailer ledger =========================================================================
+table ar_entry appendonly "What shops owe. Debit +, credit -. Never edited: corrections are reversal rows"
+  retailer_id ref(retailer)
+  invoice_id ref(sales_invoice) null
+  entry_date date
+  entry_type enum(Invoice|OpeningBalance|Receipt|EarlierCollection|CreditNote|SalesReturn|ChequeBounce|Adjustment|Reversal)
+  amount_paise bigint <>0
+  source_type text(30)
+  source_id id
+  posting_key text(100)
+  reversal_of_id ref(ar_entry) null
+  posted_by ref(app_user)
+  posted_at ts
+  note text(300) null
+  unique(tenant_id, posting_key)
+  index(tenant_id, retailer_id, entry_date)
+  index(tenant_id, invoice_id)
+
+# ===== G. Purchase and stock ========================================================================
+table purchase_order "What we asked a supplier for"
+  po_no text(30)
+  supplier_id ref(supplier)
+  order_date date
+  expected_date date null
+  status enum(Draft|Approved|Sent|PartReceived|Closed|Cancelled) default='Draft'
+  created_by ref(app_user)
+  approved_by ref(app_user) null
+  unique(tenant_id, po_no)
+
+table purchase_order_line "PO line"
+  po_id ref(purchase_order)
+  line_no int >0
+  product_id ref(product)
+  qty_pcs pcs >0
+  rate_paise money >=0
+  unique(tenant_id, po_id, line_no)
+
+table purchase_invoice "A supplier bill. Approving it never adds stock; only a posted GRN does"
+  supplier_id ref(supplier)
+  invoice_no text(40)
+  invoice_date date
+  due_date date null
+  status enum(Uploaded|NeedsReview|Approved|AwaitingGRN|PartReceived|FullyReceived|Exception|Rejected) default='NeedsReview'
+  po_id ref(purchase_order) null
+  irn text(64) null
+  ack_no text(30) null
+  einvoice_verified bool default=0
+  source enum(Ocr|EInvoiceQr|Manual) default='Manual'
+  extraction_id ref(document_extraction) null
+  taxable_paise money >=0
+  tax_paise money >=0
+  discount_paise money default=0
+  round_off_paise money default=0
+  total_paise money computed=taxable_paise + tax_paise + round_off_paise
+  printed_total_paise money
+  document_id ref(document) null
+  entered_by ref(app_user)
+  unique(tenant_id, supplier_id, invoice_no)
+
+table purchase_invoice_line "Supplier bill line"
+  invoice_id ref(purchase_invoice)
+  line_no int >0
+  product_id ref(product) null
+  supplier_desc text(250)
+  hsn text(8) null
+  qty_pcs pcs >=0
+  free_pcs pcs default=0
+  rate_paise money >=0
+  discount_paise money default=0
+  gst_rate_bp int >=0
+  taxable_paise money >=0
+  tax_paise money >=0
+  batch_text text(200) null
+  expiry_text text(60) null
+  match_status enum(Matched|NeedsMapping|NewProduct) default='NeedsMapping'
+  confidence int null
+  unique(tenant_id, invoice_id, line_no)
+
+table purchase_invoice_note "Handwritten marks on a supplier bill (entry done, 8 cts). Notes only, never data"
+  invoice_id ref(purchase_invoice)
+  note_text text(200)
+  entered_by ref(app_user)
+
+table goods_receipt "A GRN: goods physically counted at the warehouse"
+  grn_no text(30)
+  invoice_id ref(purchase_invoice)
+  warehouse_id ref(warehouse)
+  received_by ref(app_user)
+  received_at ts
+  status enum(Draft|Posted|Cancelled) default='Draft'
+  vehicle_no text(15) null
+  note text(300) null
+  unique(tenant_id, grn_no)
+
+table goods_receipt_line "Counted quantities"
+  grn_id ref(goods_receipt)
+  invoice_line_id ref(purchase_invoice_line)
+  product_id ref(product)
+  batch_id ref(stock_batch)
+  accepted_pcs pcs >=0
+  damaged_pcs pcs default=0
+  rejected_pcs pcs default=0
+  short_pcs pcs default=0
+  free_pcs pcs default=0
+
+table stock_movement appendonly "Stock journal. On hand = sum of qty_delta_pcs"
+  warehouse_id ref(warehouse)
+  product_id ref(product)
+  batch_id ref(stock_batch)
+  bucket enum(Saleable|Damaged|Quarantine)
+  movement_type enum(GRN|Sale|SalesReturn|Damage|CountAdjust|Adjustment|Transfer|SupplierReturn)
+  qty_delta_pcs bigint <>0
+  source_type text(30)
+  source_id id
+  posting_key text(100)
+  reversal_of_id ref(stock_movement) null
+  event_at ts
+  posted_by ref(app_user)
+  unique(tenant_id, posting_key)
+  index(tenant_id, warehouse_id, product_id, batch_id)
+
+table stock_count "A physical count of a warehouse"
+  warehouse_id ref(warehouse)
+  count_date date
+  status enum(Open|Submitted|Approved) default='Open'
+  counted_by ref(app_user)
+  approved_by ref(app_user) null
+
+table stock_count_line "System versus counted"
+  count_id ref(stock_count)
+  product_id ref(product)
+  batch_id ref(stock_batch)
+  system_pcs pcs
+  counted_pcs pcs >=0
+  variance_reason text(200) null
+  unique(tenant_id, count_id, product_id, batch_id)
+
+table stock_reservation "Stock held for a confirmed order"
+  order_line_id ref(sales_order_line)
+  product_id ref(product)
+  batch_id ref(stock_batch) null
+  qty_pcs pcs >0
+  status enum(Active|Released|Consumed) default='Active'
+
+table ap_entry appendonly "What we owe suppliers. Payable +, payment -"
+  supplier_id ref(supplier)
+  invoice_id ref(purchase_invoice) null
+  entry_date date
+  entry_type enum(Invoice|Payment|DebitNote|SupplierClaim|Adjustment|Reversal)
+  amount_paise bigint <>0
+  source_type text(30)
+  source_id id
+  posting_key text(100)
+  reversal_of_id ref(ap_entry) null
+  posted_by ref(app_user)
+  posted_at ts
+  note text(300) null
+  unique(tenant_id, posting_key)
+
+table supplier_payment "Paying a supplier. Prepared by accounts, approved by the owner"
+  pay_no text(30)
+  supplier_id ref(supplier)
+  amount_paise money >0
+  mode enum(Bank|Upi|Cheque|Cash)
+  bank_account_id ref(bank_account) null
+  utr text(30) null
+  status enum(Proposed|Approved|Paid|Failed|Cancelled) default='Proposed'
+  prepared_by ref(app_user)
+  approved_by ref(app_user) null
+  paid_at ts null
+  unique(tenant_id, pay_no)
+
+table supplier_payment_allocation "Which supplier bills a payment settles"
+  payment_id ref(supplier_payment)
+  invoice_id ref(purchase_invoice)
+  amount_paise money >0
+
+table supplier_claim "Short or damaged goods claimed from a supplier"
+  supplier_id ref(supplier)
+  grn_id ref(goods_receipt) null
+  invoice_id ref(purchase_invoice) null
+  reason text(300)
+  amount_paise money >0
+  status enum(Open|Accepted|Rejected|Settled) default='Open'
+
+table purchase_return "Goods sent back to a supplier. Creates a debit note and returns stock"
+  return_no text(20)
+  supplier_id ref(supplier)
+  invoice_id ref(purchase_invoice) null
+  return_date text(10)
+  reason text(300)
+  total_paise money >=0
+  status enum(Draft|Sent|Acknowledged|Cancelled) default='Draft'
+  created_by ref(app_user)
+  unique(tenant_id, return_no)
+
+table purchase_return_line "Items being returned to a supplier"
+  return_id ref(purchase_return)
+  line_no int >0
+  product_id ref(product)
+  batch_id ref(stock_batch) null
+  qty_pcs int >0
+  rate_paise money >=0
+  reason text(200) null
+
+# ===== H. Cross-cutting ===========================================================================
+table audit_event appendonly "Who did what, when, from which phone, with before and after"
+  actor_user_id ref(app_user) null
+  actor_role text(20) null
+  action text(60)
+  entity_type text(40)
+  entity_id id null
+  old_json json null
+  new_json json null
+  reason text(300) null
+  ip text(45) null
+  device_id ref(device) null
+  correlation_id text(60) null
+  index(tenant_id, entity_type, entity_id)
+  index(tenant_id, created_at)
+
+table idempotency_record noid "Remembers a finished request so a retry or double tap returns the same answer"
+  idem_key text(120)
+  request_hash text(64)
+  response_status int
+  response_body json null
+  expires_at ts
+  pk(tenant_id, idem_key)
+
+table report_definition notenant "The report catalogue shipped with the product"
+  code text(40) unique
+  name text(100)
+  name_ta text(100) null
+  category enum(Sales|Orders|Collections|Dues|Cash|Delivery|Stock|Purchase|Accounts|People|Audit|Platform)
+  description text(300) null
+  default_roles text(200)
+
+table saved_report "A person's saved filter set for a report (e.g. 'Bommidi dues over 30 days')"
+  owner_user_id ref(app_user)
+  report_code text(40)
+  name text(100)
+  filter_json json
+  columns_json json null
+  is_shared bool default=0
+
+table report_schedule "Send a saved report every day, week or month"
+  saved_report_id ref(saved_report)
+  frequency enum(Daily|Weekly|Monthly)
+  send_at text(5)
+  channel enum(WhatsApp|Email)
+  to_user_id ref(app_user)
+  is_active bool default=1
+  last_sent_at ts null
+
+table report_export "Who exported what data, and when"
+  user_id ref(app_user)
+  report_code text(40)
+  filter_json json null
+  format enum(Screen|CSV|XLSX|PDF|WhatsApp)
+  row_count int default=0
+
+table outbox_event "Messages to publish after the transaction commits"
+  event_type text(60)
+  payload_json json
+  status enum(Pending|Sent|Failed) default='Pending'
+  attempts int default=0
+  next_attempt_at ts null
+  sent_at ts null
+
+table notification "WhatsApp, SMS or push to a user or a shop, in Tamil by default"
+  to_user_id ref(app_user) null
+  to_retailer_id ref(retailer) null
+  channel enum(WhatsApp|SMS|Push)
+  template_code text(40)
+  language enum(ta|en) default='ta'
+  payload_json json
+  status enum(Queued|Sent|Delivered|Failed) default='Queued'
+  sent_at ts null
+  check(to_user_id IS NOT NULL OR to_retailer_id IS NOT NULL)
