@@ -6,7 +6,7 @@ import { Blocked, Err, Loading, Stepper } from "./ui";
 import { go } from "./field";
 
 const msg = (e: unknown) => (e instanceof ApiErr ? e.message : "Error");
-const useTa = () => (localStorage.getItem("lang") ?? "ta") === "ta";
+const useTa = () => (localStorage.getItem("lang") ?? "en") === "ta";
 const pname = (p: { name: string; name_ta?: string | null; product_name?: string; product_name_ta?: string | null }, ta: boolean) => ta ? (p.name_ta ?? p.product_name_ta) || (p.name ?? p.product_name) : (p.name ?? p.product_name);
 /** 130 pieces in cartons of 20 reads "6 × 20 + 10". Without a carton size it is just the pieces. */
 const cartonText = (n: number, pack: number | null, pcs: string) => pack && Math.abs(n) >= pack ? `${Math.trunc(n / pack)} × ${pack}${n % pack ? ` + ${Math.abs(n % pack)}` : ""}` : `${n} ${pcs}`;
