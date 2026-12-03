@@ -79,7 +79,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const t = useT();
   const [lang] = useLang(); const ta = lang === "ta";
   const field = me.roles.some((r) => ["Salesman", "Delivery"].includes(r)) && !me.roles.includes("Owner");
-  const landing = field ? "#/today" : "#/home";
+  const landing = field ? "#/deliver" : "#/home";
   const [hash, setHash] = useState(location.hash || landing);
   useEffect(() => { const f = () => setHash(location.hash || landing); addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, [landing]);
   const has = (p: string) => me.roles.includes("Owner") || me.permissions.includes(p);
@@ -87,23 +87,23 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const tabs: Tab[] = [
     { hash: "#/home", icon: Sparkles, label: t("homeTab"), show: has("report.view") && !field },
     { hash: "#/today", icon: Store, label: t("shops"), show: has("visit.read") },
-    { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") && field },
+    { hash: "#/handover", icon: HandCoins, label: t("handover"), show: has("handover.submit") },
     { hash: "#/day", icon: CalendarDays, label: t("day"), show: has("receipt.read_all") },
     { hash: "#/approvals", icon: ClipboardCheck, label: t("approvals"), show: has("handover.approve") || has("receipt.verify") },
     { hash: "#/purchase", icon: FileUp, label: t("purchaseTab"), show: has("stock.receive") },
     { hash: "#/documents", icon: FileText, label: ta ? "ஆவணம்" : "Docs", show: has("stock.receive") || has("receipt.create") },
     { hash: "#/stock", icon: Boxes, label: t("stock"), show: has("stock.read") },
     { hash: "#/orders", icon: ClipboardCheck, label: t("shopOrders"), show: has("order.confirm") || has("order.confirm_own") },
-    { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") && !has("user.manage") },
-    { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") && field },
-    { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !simple && !has("user.manage") },
+    { hash: "#/pack", icon: PackageCheck, label: t("pack"), show: has("order.pick") },
+    { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") },
+    { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !field },
     { hash: "#/reports", icon: BarChart3, label: t("reports"), show: has("report.view") || has("report.own_only") },
     { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
   ].filter((x) => x.show);
   const [more, setMore] = useState(false);
   useEffect(() => { setMore(false); }, [hash]);
   const cutoff = simple ? 3 : 4;
-  const first = field ? "#/today" : tabs[0]?.hash ?? "#/home";
+  const first = field ? "#/deliver" : tabs[0]?.hash ?? "#/home";
   const [, a, b] = hash.split("/");
   let body;
   if (a === "shop" && b) body = <Shop me={me} id={b} />;
@@ -133,7 +133,8 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const tourKey = `tour:${me.user.id}`;
   const [tour, setTour] = useState(() => { try { return localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
   const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); };
-  const who = [lang === "ta" && me.user.display_name_ta ? me.user.display_name_ta : me.user.display_name, me.roles.map((r) => t(("role" + r) as any)).join(", ")].join(" · ");
+  const profile = me.roles.includes("Owner") ? (ta ? "உரிமையாளர்" : "Owner") : field ? (ta ? "டெலிவரி பணியாளர்" : "Delivery person") : me.roles.every(r => r === "Auditor") ? (ta ? "தணிக்கை" : "Auditor") : (ta ? "அலுவலகம்" : "Office");
+  const who = [lang === "ta" && me.user.display_name_ta ? me.user.display_name_ta : me.user.display_name, profile].join(" · ");
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
   return (
     <div className={`app portal ${simple ? "simple" : ""}`}>
