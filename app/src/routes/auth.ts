@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError, audit, bad, ctxOf, need, notFound, type Ctx } from "../core.js";
-import { uid, nowIso } from "../db.js";
+import { uid, nowIso, todayIST } from "../db.js";
 import { createHash, randomInt } from "node:crypto";
 import { hashPassword, normName, randomPassword, signSession, verifyPassword, weakPassword } from "../security.js";
 import { notify } from "../notify.js";
@@ -101,18 +101,23 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
   });
 
   // ---- staff management (owner) ------------------------------------------------------------------
+  app.post("/api/me/tour", async (req) => { const c=ctxOf(req); db.prepare("UPDATE app_user SET tour_seen=1 WHERE tenant_id=? AND id=?").run(c.tenantId,c.userId); return {ok:true}; });
   app.get("/api/users", async (req) => {
     const c = ctxOf(req); need(c, "user.manage");
-    const rows = db.prepare("SELECT id, login_id, login_phone, display_name, display_name_ta, ui_mode, preferred_language, status, last_login_at FROM app_user WHERE tenant_id=? ORDER BY display_name").all(c.tenantId) as any[];
+    const rows = db.prepare("SELECT id, login_id, login_phone, display_name, display_name_ta, ui_mode, preferred_language, status, last_login_at, home_address, alternate_phone, joined_on FROM app_user WHERE tenant_id=? ORDER BY display_name").all(c.tenantId) as any[];
     const roles = db.prepare("SELECT user_id, role FROM user_role WHERE tenant_id=?").all(c.tenantId) as any[];
     const mails = db.prepare("SELECT user_id, email FROM contact_pref WHERE tenant_id=? AND user_id IS NOT NULL").all(c.tenantId) as any[];
-    return rows.map((r) => ({ ...r, email: mails.find((m) => m.user_id === r.id)?.email ?? null, roles: roles.filter((x) => x.user_id === r.id).map((x) => x.role) }));
+    const routes=db.prepare("SELECT user_id,beat_id FROM beat_staff WHERE tenant_id=? AND valid_from<=? AND (valid_to IS NULL OR valid_to>=?)").all(c.tenantId,todayIST(),todayIST()) as {user_id:string;beat_id:string}[];
+    return rows.map((r) => ({ ...r, beat_ids:[...new Set(routes.filter(x=>x.user_id===r.id).map(x=>x.beat_id))], email: mails.find((m) => m.user_id === r.id)?.email ?? null, roles: roles.filter((x) => x.user_id === r.id).map((x) => x.role) }));
   });
 
   app.post("/api/users", async (req, reply) => {
     const c = ctxOf(req); need(c, "user.manage");
-    const b = z.object({ user_id: loginId.optional(), phone, display_name: z.string().min(1).max(100), display_name_ta: z.string().max(100).optional(), roles: z.array(z.enum(ROLES)).min(1), ui_mode: z.enum(["Simple", "Standard"]).optional(), email: z.string().trim().toLowerCase().email().max(200).optional() }).parse(req.body);
+    const b = z.object({ user_id: loginId.optional(), phone, display_name: z.string().min(1).max(100), display_name_ta: z.string().max(100).optional(), home_address:z.string().trim().max(500).optional(), alternate_phone:phone.optional(), joined_on:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), beat_ids:z.array(z.string()).max(100).optional(), roles: z.array(z.enum(ROLES)).min(1), ui_mode: z.enum(["Simple", "Standard"]).optional(), email: z.string().trim().toLowerCase().email().max(200).optional() }).parse(req.body);
     if (b.roles.includes("Owner") && !c.roles.includes("Owner")) throw new ApiError(403, "forbidden", "Only an owner can add an owner");
+    const beats=[...new Set(b.beat_ids??[])];
+    if(beats.length&&!b.roles.includes("Delivery")) throw bad("bad_role","Routes can be assigned to delivery staff");
+    for(const beat of beats) if(!db.prepare("SELECT 1 FROM beat WHERE tenant_id=? AND id=? AND is_active=1").get(c.tenantId,beat)) throw bad("bad_beat","Unknown delivery route");
     const mode = b.ui_mode ?? (b.roles.every((r) => ["Delivery", "Packer", "Salesman"].includes(r)) ? "Simple" : "Standard");   // field staff get the big, plain screens
     const pw = randomPassword(mode === "Simple");
     const id = uid();
@@ -120,6 +125,8 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     try {
       db.transaction(() => {
         db.prepare("INSERT INTO app_user (id, tenant_id, login_id, login_phone, display_name, display_name_ta, ui_mode, pin_hash, must_change_password) VALUES (?,?,?,?,?,?,?,?,1)").run(id, c.tenantId, lid, b.phone, b.display_name, b.display_name_ta ?? null, mode, hashPassword(pw));
+        db.prepare("UPDATE app_user SET home_address=?,alternate_phone=?,joined_on=? WHERE tenant_id=? AND id=?").run(b.home_address||null,b.alternate_phone??null,b.joined_on??null,c.tenantId,id);
+        for(const beat of beats) db.prepare("INSERT INTO beat_staff (id,tenant_id,beat_id,user_id,duty,valid_from) VALUES (?,?,?,?,?,?)").run(uid(),c.tenantId,beat,id,"Delivery",todayIST());
         for (const r of b.roles) db.prepare("INSERT INTO user_role (tenant_id, user_id, role) VALUES (?,?,?)").run(c.tenantId, id, r);
         if (b.email) db.prepare("INSERT INTO contact_pref (id, tenant_id, user_id, email, language, email_on, whatsapp_on) VALUES (?,?,?,?,'both',1,0)").run(uid(), c.tenantId, id, b.email);
         audit(c, "user.created", "app_user", id, null, { user_id: lid, phone: b.phone, roles: b.roles, ui_mode: mode });
@@ -127,6 +134,18 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
     } catch (e: any) { if (String(e.code).startsWith("SQLITE_CONSTRAINT")) throw new ApiError(409, "user_exists", "This user ID or phone number is already a user"); throw e; }
     reply.status(201);
     return { id, user_id: lid, temporary_password: pw }; // shown once; the person changes it after signing in
+  });
+
+  app.put("/api/users/:id/profile", async (req) => {
+    const c=ctxOf(req); need(c,"user.manage");
+    const {id}=req.params as {id:string};
+    const b=z.object({display_name:z.string().trim().min(1).max(100),display_name_ta:z.string().trim().max(100).optional(),phone,home_address:z.string().trim().max(500),alternate_phone:z.union([phone,z.literal("")]),joined_on:z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/),z.literal("")])}).parse(req.body);
+    if(!db.prepare("SELECT 1 FROM app_user WHERE tenant_id=? AND id=?").get(c.tenantId,id)) throw notFound("User not found");
+    db.transaction(()=>{
+      db.prepare("UPDATE app_user SET display_name=?,display_name_ta=?,login_phone=?,home_address=?,alternate_phone=?,joined_on=? WHERE tenant_id=? AND id=?").run(b.display_name,b.display_name_ta||null,b.phone,b.home_address||null,b.alternate_phone||null,b.joined_on||null,c.tenantId,id);
+      audit(c,"user.profile_updated","app_user",id,null,{fields:Object.keys(b)});
+    })();
+    return {ok:true};
   });
 
   app.post("/api/users/:id/reset-password", async (req) => {
@@ -172,7 +191,7 @@ export function authRoutes(app: FastifyInstance, o: AppOpts) {
 }
 
 function profile(db: AppOpts["db"], tenantId: string, userId: string) {
-  const u = db.prepare("SELECT id, login_id, display_name, display_name_ta, ui_mode, preferred_language, login_phone, must_change_password FROM app_user WHERE id=?").get(userId) as any;
+  const u = db.prepare("SELECT id, login_id, display_name, display_name_ta, ui_mode, preferred_language, login_phone, must_change_password, tour_seen FROM app_user WHERE id=?").get(userId) as any;
   const t = db.prepare("SELECT id, name, district FROM tenant WHERE id=?").get(tenantId) as any;
   const roles = (db.prepare("SELECT role FROM user_role WHERE tenant_id=? AND user_id=?").all(tenantId, userId) as any[]).map((r) => r.role);
   const perms = (db.prepare(`SELECT DISTINCT permission_code c FROM role_permission WHERE tenant_id=? AND allowed=1 AND role IN (${roles.map(() => "?").join(",")})`).all(tenantId, ...roles) as any[]).map((r) => r.c);
