@@ -25,6 +25,7 @@ import { shopRoutes } from "./routes/shop.js";
 import { documentRoutes } from "./routes/documents.js";
 import { backupRoutes } from "./routes/backup.js";
 import { inboxRoutes } from "./routes/inbox.js";
+import { assistantRoutes } from "./routes/assistant.js";
 import { reportRoutes } from "./routes/reports.js";
 
 const isOpen = (url: string) => /^\/api\/(auth\/(login|forgot|reset)|public\/)/.test(url);
@@ -88,6 +89,7 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   deliveryRoutes(app);
   shopRoutes(app, o);
   reportRoutes(app);
+  assistantRoutes(app);
   inboxRoutes(app);
   backupRoutes(app, o);
   documentRoutes(app, o);
