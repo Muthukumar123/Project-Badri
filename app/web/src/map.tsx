@@ -7,17 +7,7 @@ import { api } from "./api";
 import { useLang } from "./i18n";
 import { Loading } from "./ui";
 import L from "leaflet";
-
-/* Leaflet CSS is loaded via a <link> in index.html to avoid bundler issues.
-   We inject it programmatically if not already present. */
-const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-
-function ensureLeafletCSS() {
-  if (document.querySelector(`link[href="${LEAFLET_CSS}"]`)) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet"; link.href = LEAFLET_CSS;
-  document.head.appendChild(link);
-}
+import "leaflet/dist/leaflet.css";
 
 /* Custom marker icons using SVG data URIs — no external images needed */
 const ICON_SHOP = L.divIcon({
@@ -60,8 +50,6 @@ export function ShopMap({ beatId }: { beatId?: string }) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const [shops, setShops] = useState<ShopLocation[] | null>(null);
-
-  useEffect(() => { ensureLeafletCSS(); }, []);
 
   useEffect(() => {
     const url = beatId ? `/api/shops/map?beat_id=${beatId}` : "/api/shops/map";
@@ -111,8 +99,6 @@ export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: str
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const [stops, setStops] = useState<RouteStop[] | null>(null);
-
-  useEffect(() => { ensureLeafletCSS(); }, []);
 
   useEffect(() => {
     const params = new URLSearchParams();

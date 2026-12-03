@@ -508,7 +508,7 @@ td.money, th.money, td.int, th.int { text-align: right; font-variant-numeric: ta
   .app.portal > .notice { grid-column: 2; }
   .app.portal > .page {
     grid-column: 2; padding: 28px 36px 44px;
-    max-width: 1240px; width: 100%;
+    width: 100%;
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px;
   }
   .app.portal .card { padding: 20px 22px; }
