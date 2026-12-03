@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, FileText, PackageCheck, Type, Truck, KeyRound } from "lucide-react";
+import { Building2, Eye, EyeOff, HelpCircle, Lock, UserRound, BarChart3, ClipboardCheck, Coins, LogIn, LogOut, ReceiptIndianRupee, Store, Users, CalendarDays, HandCoins, Sparkles, Boxes, FileUp, FileText, PackageCheck, Type, Truck, KeyRound, MoreHorizontal, X } from "lucide-react";
 import "./style.css";
 import { api, ApiErr, daysUntil, type Me } from "./api";
 import { useT, useLang, setLang } from "./i18n";
@@ -100,6 +100,9 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/reports", icon: BarChart3, label: t("reports"), show: has("report.view") || has("report.own_only") },
     { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
   ].filter((x) => x.show);
+  const [more, setMore] = useState(false);
+  useEffect(() => { setMore(false); }, [hash]);
+  const cutoff = simple ? 3 : 4;
   const first = field ? "#/today" : tabs[0]?.hash ?? "#/home";
   const [, a, b] = hash.split("/");
   let body;
@@ -144,7 +147,8 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
       {body}
-      {tabs.length > 1 && <nav className={`bar ${["collect", "bill", "receive", "order"].includes(a ?? "") ? "hide-m" : ""}`} aria-label="menu"><div>{tabs.map((x, i) => { const I = x.icon; return <button key={x.hash} className={`${active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} ${i >= (simple ? 3 : 5) ? "m-hide" : ""}`} onClick={() => go(x.hash)}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}</div></nav>}
+      {tabs.length > 1 && <nav className={`bar ${["collect", "bill", "receive", "order"].includes(a ?? "") ? "hide-m" : ""}`} aria-label="menu"><div>{tabs.map((x, i) => { const I = x.icon; return <button key={x.hash} className={`${active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} ${i >= cutoff ? "m-hide" : ""}`} aria-current={active === x.hash ? "page" : undefined} onClick={() => { setMore(false); go(x.hash); }}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}{tabs.length > cutoff && <button className="more-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span className="ico"><MoreHorizontal size={24} aria-hidden /></span><span className="t">{ta ? "மேலும்" : "More"}</span></button>}</div></nav>}
+      {more && <div className="nav-overflow" onClick={() => setMore(false)}><div className="nav-overflow-panel" role="dialog" aria-label={ta ? "மேலும்" : "More navigation"} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setMore(false); }}><button onClick={() => setMore(false)} autoFocus><X size={20} />{ta ? "மூடு" : "Close"}</button>{tabs.slice(cutoff).map(x => { const I = x.icon; return <button key={x.hash} className={active === x.hash ? "on" : ""} onClick={() => { setMore(false); go(x.hash); }}><I size={20} aria-hidden />{x.label}</button>; })}</div></div>}
     </div>
   );
 }
