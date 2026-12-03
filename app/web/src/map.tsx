@@ -41,6 +41,9 @@ const W = {
   shopMap: { ta: "கடைகள் வரைபடம்", en: "Shop map" },
   route: { ta: "டெலிவரி பாதை", en: "Delivery route" },
   noLoc: { ta: "இடங்கள் கிடைக்கவில்லை", en: "No locations available" },
+  loadError: { ta: "இடங்களை ஏற்ற முடியவில்லை. மீண்டும் முயலுங்கள்.", en: "Could not load locations. Please try again." },
+  tileError: { ta: "வரைபட பின்னணி ஏற்றப்படவில்லை. இணைய இணைப்பை சரிபார்த்து மீண்டும் முயலுங்கள்.", en: "The map background could not load. Check your connection and try again." },
+  retry: { ta: "மீண்டும் முயல்", en: "Try again" },
   balance: { ta: "பாக்கி", en: "Balance" },
   stop: { ta: "நிறுத்தம்", en: "Stop" },
 };
@@ -51,11 +54,16 @@ export function ShopMap({ beatId }: { beatId?: string }) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const [shops, setShops] = useState<ShopLocation[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [tileError, setTileError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const url = beatId ? `/api/shops/map?beat_id=${beatId}` : "/api/shops/map";
-    api.get<ShopLocation[]>(url).then(setShops).catch(() => setShops([]));
-  }, [beatId]);
+    let active = true; setShops(null); setLoadError(false);
+    api.get<ShopLocation[]>(url).then(v => { if (active) setShops(v); }).catch(() => { if (active) { setLoadError(true); setShops([]); } });
+    return () => { active = false; };
+  }, [beatId, attempt]);
 
   useEffect(() => {
     if (!shops || !mapRef.current) return;
@@ -65,11 +73,15 @@ export function ShopMap({ beatId }: { beatId?: string }) {
     if (!located.length) return;
 
     const map = L.map(mapRef.current, { zoomControl: true, attributionControl: true });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    setTileError(false);
+    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
       crossOrigin: true,
     }).addTo(map);
+    tiles.on("tileerror", () => setTileError(true));
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
+    observer?.observe(mapRef.current);
 
     const markers = located.map((s) => {
       const name = ta && s.name_ta ? s.name_ta : s.name;
@@ -81,15 +93,17 @@ export function ShopMap({ beatId }: { beatId?: string }) {
     map.fitBounds(group.getBounds().pad(0.1));
     mapInstance.current = map;
 
-    return () => { map.remove(); mapInstance.current = null; };
+    return () => { observer?.disconnect(); map.remove(); mapInstance.current = null; };
   }, [shops, ta]);
 
   if (shops === null) return <Loading />;
+  if (loadError) return <div role="alert">{L2(W.loadError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></div>;
   if (!shops.filter((s) => s.lat && s.lng).length) return <div className="muted" style={{ textAlign: "center", padding: 16 }}>{L2(W.noLoc)}</div>;
 
   return (
     <div>
       <div ref={mapRef} style={{ height: 360, borderRadius: "var(--r)", overflow: "hidden", border: "1px solid var(--line)" }} />
+      {tileError && <p role="alert">{L2(W.tileError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></p>}
       <div className="muted" style={{ fontSize: 11, marginTop: 4, textAlign: "right" }}>{shops.filter((s) => s.lat && s.lng).length} {L2(W.shopMap).toLowerCase()}</div>
     </div>
   );
@@ -101,13 +115,18 @@ export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: str
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const [stops, setStops] = useState<RouteStop[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [tileError, setTileError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams();
     if (date) params.set("date", date);
     if (salesmanId) params.set("salesman_id", salesmanId);
-    api.get<RouteStop[]>(`/api/delivery/route?${params}`).then(setStops).catch(() => setStops([]));
-  }, [date, salesmanId]);
+    let active = true; setStops(null); setLoadError(false);
+    api.get<RouteStop[]>(`/api/delivery/route?${params}`).then(v => { if (active) setStops(v); }).catch(() => { if (active) { setLoadError(true); setStops([]); } });
+    return () => { active = false; };
+  }, [date, salesmanId, attempt]);
 
   useEffect(() => {
     if (!stops || !mapRef.current) return;
@@ -117,11 +136,15 @@ export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: str
     if (!located.length) return;
 
     const map = L.map(mapRef.current, { zoomControl: true });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    setTileError(false);
+    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
       crossOrigin: true,
     }).addTo(map);
+    tiles.on("tileerror", () => setTileError(true));
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
+    observer?.observe(mapRef.current);
 
     // Draw route line
     if (located.length > 1) {
@@ -146,15 +169,17 @@ export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: str
     map.fitBounds(group.getBounds().pad(0.15));
     mapInstance.current = map;
 
-    return () => { map.remove(); mapInstance.current = null; };
+    return () => { observer?.disconnect(); map.remove(); mapInstance.current = null; };
   }, [stops, ta]);
 
   if (stops === null) return <Loading />;
+  if (loadError) return <div role="alert">{L2(W.loadError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></div>;
   if (!stops.filter((s) => s.lat && s.lng).length) return <div className="muted" style={{ textAlign: "center", padding: 16 }}>{L2(W.noLoc)}</div>;
 
   return (
     <div>
       <div ref={mapRef} style={{ height: 400, borderRadius: "var(--r)", overflow: "hidden", border: "1px solid var(--line)" }} />
+      {tileError && <p role="alert">{L2(W.tileError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></p>}
       <div className="muted" style={{ fontSize: 11, marginTop: 4, textAlign: "right" }}>{stops.filter((s) => s.lat && s.lng).length} {L2(W.stop).toLowerCase()}s</div>
     </div>
   );
