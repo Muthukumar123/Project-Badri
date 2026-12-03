@@ -134,6 +134,7 @@ export function Home() {
         {/* Collections: today vs week */}
         <div className="card stat-tile">
           <div className="stat-icon" style={{background:"#DCFCE7"}}><PiggyBank size={20} color="#16A34A" /></div>
+          <h2>{L(W.collected)}</h2>
           <div className="stat-twin">
             <div className="stat-col">
               <div className="stat-label">{L(W.today)}</div>
