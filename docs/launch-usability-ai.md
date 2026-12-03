@@ -13,6 +13,8 @@ A Tamil-first daily work assistant for small FMCG distributors. One owner can ru
 - Pilot with Badri Traders and then 3–5 independent distributors; measure onboarding time, completed tasks without help, billing/collection time and paid renewal intent. No fabricated testimonials.
 
 ## AI configuration
+The owner dashboard also offers four bounded, read-only work queues for overdue invoices, expiring batches, supplier invoice review, and unresolved cash handovers. These are review aids, not autonomous agents: they do not produce purchase quantities, reconcile line items, send reminders, or approve or post transactions. The first 20 records are shown per queue. The local assistant supports a limited set of Tamil and English report questions without an external AI service and declines ambiguous or unsupported requests.
+
 Optional Azure OpenAI classifier: AZURE_OPENAI_ENABLED=true, AZURE_OPENAI_ENDPOINT (HTTPS Azure OpenAI resource URL), AZURE_OPENAI_API_KEY (server-only secret), AZURE_OPENAI_DEPLOYMENT (compatible chat model deployment). Disabled by default. Exact task buttons require no AI service. User questions may be sent to Azure; no database rows or credentials are sent to the model. The server chooses from six fixed, read-only queries after checking report and all-beat permissions. No model-generated SQL or posting. Verify pricing, deployment compatibility, usage limits and privacy before enabling. No paid resources are created by this release.
 
 ## Next agents (not implemented)
