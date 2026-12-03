@@ -58,6 +58,7 @@ body {
   margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg);
   font-size: 15px; line-height: 1.6;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility; font-optical-sizing: auto;
   letter-spacing: -0.011em;
 }
 button { font: inherit; cursor: pointer; }
@@ -522,6 +523,35 @@ td.money, th.money, td.int, th.int { text-align: right; font-variant-numeric: ta
 }
 
 /* ==============================================================================================
+   Desktop-only dashboard enhancements (web only, not mobile)
+   ============================================================================================== */
+@media (min-width: 1024px) {
+  /* 4 stat tiles across on dashboard */
+  .page > .grid2.stat-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .stat-tile { padding: 22px 20px !important; }
+  .stat-tile .stat-icon { width: 44px; height: 44px; border-radius: 12px; }
+  .stat-num { font-size: 32px; }
+
+  /* Full-width cards on dashboard */
+  .page > .card.full-w { grid-column: 1 / -1; }
+
+  /* Chart section — 3-col on wide desktop */
+  .page > .chart-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+
+  /* Section dividers */
+  .section-label {
+    grid-column: 1 / -1; font-size: var(--fs-xs); font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+    margin: var(--sp-2) 0 0; padding-top: var(--sp-2);
+    border-top: 1px solid var(--line);
+  }
+  .section-label:first-child { border-top: 0; margin-top: 0; }
+
+  /* Map taller on desktop */
+  .map-wrap { height: 420px; }
+}
+
+/* ==============================================================================================
    Sign-in pages (AuthFrame)
    ============================================================================================== */
 .app.login .hero {
@@ -704,7 +734,7 @@ html[lang="ta"] .num, html[lang="ta"] input[inputmode="numeric"], html[lang="ta"
 .stat-tile::before {
   content: ""; position: absolute; top: 0; left: 0; width: 4px; height: 100%;
   background: linear-gradient(180deg, var(--brand) 0%, #818CF8 100%);
-  border-radius: 0; opacity: .6;
+  border-radius: 0; opacity: .7;
   transition: opacity .2s;
 }
 .stat-tile:nth-child(2)::before { background: linear-gradient(180deg, var(--go) 0%, #4ADE80 100%); }
@@ -712,6 +742,14 @@ html[lang="ta"] .num, html[lang="ta"] input[inputmode="numeric"], html[lang="ta"
 .stat-tile:nth-child(4)::before { background: linear-gradient(180deg, var(--stop) 0%, #F87171 100%); }
 .stat-tile:hover::before { opacity: 1; }
 .stat-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.stat-tile .stat-icon {
+  width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  margin-bottom: var(--sp-1); flex: none;
+}
+.stat-tile:nth-child(1) .stat-icon { background: var(--brand-tint); color: var(--brand); }
+.stat-tile:nth-child(2) .stat-icon { background: var(--go-tint); color: var(--go); }
+.stat-tile:nth-child(3) .stat-icon { background: var(--wait-tint); color: var(--wait); }
+.stat-tile:nth-child(4) .stat-icon { background: var(--stop-tint); color: var(--stop); }
 
 /* ── Utility classes ── */
 .divider { margin-top: var(--sp-3); border-top: 1px solid var(--border); padding-top: var(--sp-2); }
@@ -757,6 +795,34 @@ html[lang="ta"] .num, html[lang="ta"] input[inputmode="numeric"], html[lang="ta"
 .doc-type-icon { width: 52px; height: 52px; border-radius: 50%; background: var(--bg); display: grid; place-items: center; }
 .doc-type-label { font-weight: 600; font-size: var(--fs-md); color: var(--ink); }
 .doc-type-desc { font-size: var(--fs-xs); line-height: var(--lh-tight); }
+
+/* ---- Quick action row ---- */
+.quick-row {
+  display: flex; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-3) !important;
+}
+.quick-btn {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4); border-radius: var(--r-sm);
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  font-size: var(--fs-sm); font-weight: 600; transition: all .15s;
+  white-space: nowrap; cursor: pointer;
+}
+.quick-btn:hover { background: var(--brand-tint); border-color: var(--brand); color: var(--brand); }
+.quick-btn:active { transform: scale(.97); }
+.quick-btn .quick-arrow { opacity: .3; transition: opacity .15s, transform .15s; margin-left: var(--sp-1); }
+.quick-btn:hover .quick-arrow { opacity: 1; transform: translateX(2px); }
+
+/* ---- Section divider (mobile) ---- */
+.section-label {
+  font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--muted);
+  margin-top: var(--sp-1); padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+.section-label:first-child { border-top: 0; margin-top: 0; }
+
+/* ---- Full-width override in page grid ---- */
+.full-w { grid-column: 1 / -1; }
 
 /* ---- Map container ---- */
 .map-wrap { height: 320px; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); }
