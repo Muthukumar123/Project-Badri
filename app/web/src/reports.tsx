@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { api, ApiErr, fmtDate, rupees, todayISO } from "./api";
 import { useLang } from "./i18n";
 import { Err, Loading } from "./ui";
@@ -35,7 +35,10 @@ export function Reports() {
         {dated && <div className="row" style={{ gap: 8 }}><label className="f grow">{ta ? "முதல்" : "From"}<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label><label className="f grow">{ta ? "வரை" : "To"}<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label></div>}
         {cur.code === "near_expiry" && <label className="f">{ta ? "எத்தனை நாட்களுக்குள்" : "Within how many days"}<input type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.max(1, Math.min(365, Number(e.target.value) || 60)))} /></label>}
         <Err msg={err} />
-        {data && <a className="btn ghost" href={`/api/reports/${cur.code}?format=csv&from=${from}&to=${to}&days=${days}`}><Download size={18} aria-hidden /> {ta ? "Excel / CSV" : "Download CSV"}</a>}</div>
+        {data && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <a className="btn ghost" href={`/api/reports/${cur.code}?format=csv&from=${from}&to=${to}&days=${days}`}><Download size={18} aria-hidden /> {ta ? "Excel / CSV" : "Download CSV"}</a>
+          <button className="btn ghost no-print" onClick={() => window.print()}><Printer size={18} aria-hidden /> {ta ? "அச்சிடு / PDF" : "Print / PDF"}</button>
+        </div>}</div>
       {busy && !data ? <Loading /> : data && (
         <div className="card" style={{ overflowX: "auto" }}>
           {data.rows.length === 0 ? <div className="muted">{ta ? "தரவு இல்லை" : "No data for this period"}</div> :

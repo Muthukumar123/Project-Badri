@@ -114,6 +114,22 @@ export async function loadBadri(app: FastifyInstance, db: Db, spec: string | und
       if (!one("SELECT 1 FROM retailer WHERE tenant_id=? AND code=?", rc)) await call("POST", "/api/retailers", { code: rc, name: nm, beat_id: beatId[code], beat_seq: i + 1, credit_days: 14 });
     }
   }
+  // Add GPS coordinates for all shops — Bommidi town (12.07°N, 78.22°E) and GK Road Dharmapuri (12.13°N, 78.16°E)
+  // Scatter shops around their beat center with small random offsets for realistic map display
+  const beatCenter: Record<string, [number, number]> = { BOM: [12.071, 78.223], GKR: [12.127, 78.158] };
+  for (const [code, , , shops] of beats) {
+    const c = beatCenter[code]; if (!c || !shops.length) continue;
+    for (const [i] of shops.entries()) {
+      // Deterministic scatter: each shop gets a unique offset based on index
+      const angle = (i * 137.508) * Math.PI / 180; // golden angle for even spread
+      const r = 0.003 + (i % 5) * 0.001; // ~300-800m radius
+      const lat = +(c[0] + r * Math.cos(angle)).toFixed(6);
+      const lng = +(c[1] + r * Math.sin(angle)).toFixed(6);
+      const pre = code === "BOM" ? "B" : "G";
+      const rc = `${pre}${String(i + 1).padStart(3, "0")}`;
+      db.prepare("UPDATE retailer SET latitude=?, longitude=? WHERE tenant_id=? AND code=? AND latitude IS NULL").run(lat, lng, tenantId, rc);
+    }
+  }
   const duty = async (who: string, d: string, beat: string) => {
     const uidv = ids.get(who); if (!uidv || one("SELECT 1 FROM beat_staff WHERE tenant_id=? AND beat_id=? AND user_id=?", beatId[beat], uidv)) return;
     await call("POST", `/api/beats/${beatId[beat]}/staff`, { user_id: uidv, duty: d, valid_from: "2026-01-01" });

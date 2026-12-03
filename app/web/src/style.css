@@ -867,3 +867,19 @@ html[lang="ta"] .num, html[lang="ta"] input[inputmode="numeric"], html[lang="ta"
 /* ---- Map container ---- */
 .map-wrap { height: 320px; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); }
 .map-caption { font-size: var(--fs-xs); margin-top: var(--sp-1); text-align: right; color: var(--muted); }
+
+/* ── Print / PDF styles ── */
+@media print {
+  body { background: #fff !important; }
+  .sidebar, .topbar, .nav, .no-print, .banner, .quick-btn, .voice-hint, .bell-wrap, .trial-bar, button:not(th):not(td) { display: none !important; }
+  .main { margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
+  .page { padding: 0 !important; }
+  .card { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; }
+  table { font-size: 11px !important; }
+  th, td { padding: 4px 6px !important; }
+  h2 { font-size: 16px !important; }
+  .print-header { display: block !important; text-align: center; margin-bottom: 12px; }
+  .print-header h1 { font-size: 18px; margin: 0; }
+  .print-header p { font-size: 12px; color: #666; margin: 2px 0; }
+}
+.print-header { display: none; }

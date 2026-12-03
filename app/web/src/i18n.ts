@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 const ta = {
   appName: "நாணயம்", signIn: "உள்ளே வாருங்கள்", phone: "போன் நம்பர்", pin: "கடவுச்சொல்", enter: "உள்ளே", wrongLogin: "நிறுவனம், பயனர் ஐடி அல்லது கடவுச்சொல் தவறு", locked: "பல முறை தவறு. 15 நிமிடம் கழித்து முயலுங்கள்",
   chooseBusiness: "எந்த கடை?", signOut: "வெளியேறு", today: "இன்று", shops: "கடைகள்", dues: "பாக்கி", handover: "ஒப்படைப்பு", approvals: "ஒப்புதல்", staff: "ஊழியர்கள்", day: "கணக்கு",
-  noShops: "இன்று கடைகள் இல்லை", bill: "பில்", collect: "பணம் வாங்கு", closed: "கடை மூடியது", call: "அழை", owes: "பாக்கி", collected: "வசூல்", billed: "பில்",
+  noShops: "இன்று கடைகள் இல்லை", allShops: "அனைத்து கடைகள்", bill: "பில்", collect: "பணம் வாங்கு", closed: "கடை மூடியது", call: "அழை", owes: "பாக்கி", collected: "வசூல்", billed: "பில்",
   amount: "எவ்வளவு?", howPaid: "எப்படி கொடுத்தார்?", cash: "ரொக்கம்", upi: "UPI", cheque: "செக்", bank: "வங்கி", next: "அடுத்து", back: "பின்னால்", confirm: "சரி, பதிவு செய்", no: "இல்லை",
   checkIt: "சரிபார்க்கவும்", saved: "பதிவானது ✔", saveFailed: "பதிவாகவில்லை. மீண்டும் முயலுங்கள்", utr: "UTR எண்", chequeNo: "செக் எண் (6 இலக்கம்)", chequeBank: "வங்கி பெயர்", chequeDate: "செக் தேதி",
   paysBills: "இந்த பில்களுக்கு", advance: "முன்பணம்", listen: "கேள்",
@@ -25,7 +25,7 @@ const ta = {
 const en: Record<keyof typeof ta, string> = {
   appName: "Naanayam", signIn: "Sign in", phone: "Phone number", pin: "Password", enter: "Enter", wrongLogin: "Company, user ID or password is wrong", locked: "Too many wrong tries. Try after 15 minutes",
   chooseBusiness: "Which business?", signOut: "Sign out", today: "Today", shops: "Shops", dues: "Dues", handover: "Handover", approvals: "Approvals", staff: "Staff", day: "Day book",
-  noShops: "No shops today", bill: "Bill", collect: "Collect money", closed: "Shop closed", call: "Call", owes: "Owes", collected: "Collected", billed: "Billed",
+  noShops: "No shops today", allShops: "All shops", bill: "Bill", collect: "Collect money", closed: "Shop closed", call: "Call", owes: "Owes", collected: "Collected", billed: "Billed",
   amount: "How much?", howPaid: "How did they pay?", cash: "Cash", upi: "UPI", cheque: "Cheque", bank: "Bank", next: "Next", back: "Back", confirm: "Yes, save it", no: "No",
   checkIt: "Please check", saved: "Saved ✔", saveFailed: "Not saved. Try again", utr: "UTR number", chequeNo: "Cheque no. (6 digits)", chequeBank: "Bank name", chequeDate: "Cheque date",
   paysBills: "Pays these bills", advance: "Advance", listen: "Listen",

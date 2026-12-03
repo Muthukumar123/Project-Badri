@@ -35,20 +35,48 @@ function DayBanner({ rows }: { rows: Visit[] }) {
 export function Shops({ me }: { me: Me }) {
   const t = useT();
   const [rows, setRows] = useState<Visit[] | null>(null);
+  const [allShops, setAllShops] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
-  useEffect(() => { api.get<Visit[]>("/api/visits").then(setRows).catch((e) => setErr(msg(e, t))); }, []);
+  const isOwner = me.roles.some((r: string) => ["Owner", "Manager", "Accounts"].includes(r));
+  useEffect(() => {
+    if (isOwner) {
+      // Owner/Manager sees ALL shops with dues
+      api.get<any[]>("/api/retailers?limit=200").then(setAllShops).catch((e) => setErr(msg(e, t)));
+    }
+    api.get<Visit[]>("/api/visits").then(setRows).catch((e) => setErr(msg(e, t)));
+  }, []);
   const simple = me.user.ui_mode === "Simple";
-  const shown = useMemo(() => (rows ?? []).filter((v) => !q || (v.name + " " + (v.name_ta ?? "") + v.code).toLowerCase().includes(q.toLowerCase())), [rows, q]);
+  // For owner: show all shops; for field: show today's visits
+  const displayRows = isOwner && allShops ? allShops : null;
+  const visitRows = rows;
+  const shown = useMemo(() => {
+    if (isOwner && allShops) return allShops.filter((s: any) => !q || (s.name + " " + (s.name_ta ?? "") + s.code).toLowerCase().includes(q.toLowerCase()));
+    return (rows ?? []).filter((v) => !q || (v.name + " " + (v.name_ta ?? "") + v.code).toLowerCase().includes(q.toLowerCase()));
+  }, [rows, allShops, q, isOwner]);
+  const loaded = isOwner ? !!allShops : !!rows;
   return (
     <div className="page">
       <Err msg={err} />
-      {rows && rows.length > 0 && <DayBanner rows={rows} />}
-      {!simple && <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />}
-      {!rows && !err && <Loading />}
-      {rows && !rows.length && <div className="card muted">{t("noShops")}</div>}
-      {shown.map((v) => {
+      {!isOwner && rows && rows.length > 0 && <DayBanner rows={rows} />}
+      {isOwner && allShops && <div className="banner" style={{ background: "var(--navy)" }}>
+        <div className="kicker" style={{ color: "rgba(255,255,255,.7)" }}>{t("allShops")}</div>
+        <div className="big3">{allShops.length} <span style={{ fontSize: 16, fontWeight: 600 }}>{ta ? "கடைகள்" : "shops"}</span></div>
+      </div>}
+      <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
+      {!loaded && !err && <Loading />}
+      {loaded && !shown.length && <div className="card muted">{t("noShops")}</div>}
+      {isOwner ? shown.map((s: any) => (
+        <button key={s.id} className="shop" onClick={() => go(`#/shop/${s.id}`)}>
+          <div className={`avatar ${avClass(shopName(s, ta))}`} aria-hidden>{initial(shopName(s, ta))}</div>
+          <div className="grow">
+            <div className="name">{shopName(s, ta)}</div>
+            <div className="sub">{s.village && <MapPin size={14} aria-hidden />}{[s.village, s.landmark, s.code].filter(Boolean).join(" · ")}</div>
+          </div>
+          <ChevronRight className="chev" size={22} aria-hidden />
+        </button>
+      )) : shown.map((v) => {
         const done = v.collected_paise > 0 || v.status === "Done", closed = v.status === "ShopClosed";
         return (
           <button key={v.visit_id} className={`shop ${closed ? "closed" : done ? "done" : ""}`} onClick={() => go(`#/shop/${v.retailer_id}`)}>
