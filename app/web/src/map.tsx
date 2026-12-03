@@ -78,6 +78,7 @@ export function ShopMap({ beatId }: { beatId?: string }) {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
       crossOrigin: true,
+      referrerPolicy: "origin",
     }).addTo(map);
     tiles.on("tileerror", () => setTileError(true));
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
@@ -141,6 +142,7 @@ export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: str
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
       crossOrigin: true,
+      referrerPolicy: "origin",
     }).addTo(map);
     tiles.on("tileerror", () => setTileError(true));
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
