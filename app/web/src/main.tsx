@@ -31,7 +31,7 @@ function Login({ onDone }: { onDone: (m: Me) => void }) {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
       const r = await api.post<any>("/api/auth/login", { company: company.trim(), user_id: userId.trim(), password: pw, device_label: navigator.userAgent.slice(0, 50), platform: "Web" });
-      localStorage.setItem("company", company.trim()); localStorage.setItem("userId", userId.trim()); setLang(r.user.preferred_language === "en" ? "en" : "ta"); onDone(r);
+      localStorage.setItem("company", company.trim()); localStorage.setItem("userId", userId.trim()); onDone(r);
     } catch (e) { setErr(e instanceof ApiErr ? (e.code === "locked" ? t("locked") : e.code === "bad_login" ? t("wrongLogin") : e.message) : t("saveFailed")); setPw(""); } finally { setBusy(false); }
   };
   const [forgot, setForgot] = useState(false);
