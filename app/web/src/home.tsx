@@ -105,15 +105,15 @@ export function Home() {
   ];
 
   return (
-    <div className="page">
-      {/* ---- Greeting ---- */}
-      <h2 className="mt-1 full-w">{greeting(ta)} 👋</h2>
+    <div className="page dashboard">
+      <div className="full-w dashboard-heading"><h1>{ta ? "வணிக நிலவரம்" : "Business overview"}</h1><p className="muted">{greeting(ta)} · {new Intl.DateTimeFormat(ta ? "ta-IN" : "en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" }).format(new Date())}</p></div>
 
       {/* ---- Today + Week twin stat tiles ---- */}
       <div className="grid2 stat-grid">
         {/* Sales: today vs week */}
         <div className="card stat-tile">
           <div className="stat-icon" style={{background:"#DBEAFE"}}><IndianRupee size={20} color="#2563EB" /></div>
+          <h2>{L(W.sales)}</h2>
           <div className="stat-twin">
             <div className="stat-col">
               <div className="stat-label">{L(W.today)}</div>
@@ -127,7 +127,7 @@ export function Home() {
               <div className="muted">{d.week_bills ?? 0} {L(W.bills)}</div>
             </div>
           </div>
-          <div className="stat-label" style={{marginTop:6}}>{L(W.sales)}</div>
+          
           {weekPaise.length > 1 && <SparkLine data={weekPaise} color="#2563EB" />}
         </div>
 
@@ -146,13 +146,13 @@ export function Home() {
               <div className="num stat-num-sm">₹<AnimatedNumber value={Math.round((d.week_collected_paise ?? 0) / 100)} /></div>
             </div>
           </div>
-          <div className="stat-label" style={{marginTop:6}}>{L(W.collected)}</div>
+          
         </div>
 
         {/* Total dues */}
         <div className="card stat-tile">
           <div className="stat-icon" style={{background:"#FEF3C7"}}><Wallet size={20} color="#D97706" /></div>
-          <div className="muted">{L(W.dues)}</div>
+          <h2>{L(W.dues)}</h2>
           <div className="num stat-num">₹<AnimatedNumber value={Math.round(d.dues_paise / 100)} /></div>
         </div>
 
@@ -161,7 +161,7 @@ export function Home() {
           <div className="stat-icon" style={{background: d.overdue_paise > 0 ? "#FEE2E2" : "#DCFCE7"}}>
             <TrendingDown size={20} color={d.overdue_paise > 0 ? "#DC2626" : "#16A34A"} />
           </div>
-          <div className="muted">{L(W.overdue)}</div>
+          <h2>{L(W.overdue)}</h2>
           <div className={"num stat-num" + (d.overdue_paise > 0 ? " text-stop" : "")}>
             ₹<AnimatedNumber value={Math.round(d.overdue_paise / 100)} />
           </div>
