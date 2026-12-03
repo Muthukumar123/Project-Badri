@@ -57,8 +57,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          plan=$(az webapp show -g badritradersPOC -n badri-tradeflow-app --query serverFarmId -o tsv)
-          test -n "$plan"
+          plan=$(az webapp show -g badritradersPOC -n badri-tradeflow-app --query appServicePlanId -o tsv)
+          test -n "$plan" || { echo "App Service plan ID is missing; refusing deployment."; exit 1; }
           sku=$(az appservice plan show --ids "$plan" --query sku.name -o tsv)
           test "$sku" = F1 || { echo "Existing plan is not F1; refusing deployment."; exit 1; }
       - name: Deploy existing application
