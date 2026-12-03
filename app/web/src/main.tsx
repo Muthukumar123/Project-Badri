@@ -99,7 +99,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") },
     { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !field },
     { hash: "#/reports", icon: BarChart3, label: t("reports"), show: has("report.view") || has("report.own_only") },
-    { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
+    { hash: "#/staff", icon: Users, label: ta ? "பணியாளர் & அமைப்புகள்" : "Team & settings", show: has("user.manage") },
   ].filter((x) => x.show);
   const [more, setMore] = useState(false);
   const [search, setSearch] = useState("");
@@ -138,9 +138,9 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const parent = ({shop:"today",collect:"today",bill:"today",receive:"stock",product:"stock",order:"orders"} as Record<string,string>)[a??""];
   const pageName = tabs.find(x=>x.hash===hash || x.hash==="#/"+parent)?.label ?? (a==="password"?t("changePassword"):"");
   const title = me.business.name;
-  const tourKey = `tour:${me.user.id}`;
-  const [tour, setTour] = useState(() => { try { return localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
-  const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); };
+  const tourKey = `tour:${me.business.id}:${me.user.id}`;
+  const [tour, setTour] = useState(() => { try { return !me.user.tour_seen && localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
+  const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); void api.post("/api/me/tour").catch(()=>{}); };
   const profile = me.roles.includes("Owner") ? (ta ? "உரிமையாளர்" : "Owner") : field ? (ta ? "டெலிவரி பணியாளர்" : "Delivery person") : me.roles.every(r => r === "Auditor") ? (ta ? "தணிக்கை" : "Auditor") : (ta ? "அலுவலகம்" : "Office");
   const who = [lang === "ta" && me.user.display_name_ta ? me.user.display_name_ta : me.user.display_name, profile].join(" · ");
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
