@@ -269,3 +269,59 @@
   .ws-cta-box { padding: 32px 20px; }
 }
 @media (max-width: 480px) { .ws-brand span { display: none; } .ws-wrap { padding: 0 16px; } }
+
+/* Public site v4: practical product story, accessible content, small-team focus. */
+.ws { --ws-ink:#17243A; --ws-muted:#52647B; --ws-navy:#10233E; --ws-gold:#92400E; --ws-gold-light:#DCE3EB; overflow-x:clip; }
+.ws .ws-wrap { width:100%; max-width:1200px; padding-inline:clamp(20px,4vw,48px); }
+.ws .ws-section { padding-block:clamp(44px,6vw,88px); scroll-margin-top:84px; }
+.ws-nav { background:#fff; box-shadow:none; backdrop-filter:none; }
+.ws-navin { min-height:76px; }
+.ws-btn,.ws-btn.ws-small { border-radius:8px; box-shadow:none; font-size:15px; }
+.ws-btn:hover { box-shadow:none; transform:none; }
+.ws-hero { background:#10233E; min-height:0; padding:clamp(48px,7vw,100px) 0; }
+.ws-hero-bg { display:none; }
+.ws-hero-content { gap:clamp(24px,5vw,64px); }
+.ws-hero-text { flex:1 1 50%; min-width:0; }
+.ws-hero-text h1 { font-size:clamp(32px,4vw,52px); line-height:1.2; text-shadow:none; animation:none; }
+.ws-hero-text p { color:#DCE6F3; font-size:18px; animation:none; }
+.ws-hero-actions { animation:none; }
+.ws .ws-btn-gold { background:#FBBF24!important; color:#17243A!important; box-shadow:none; }
+.ws .ws-btn-gold:hover { background:#FCD34D!important; box-shadow:none; }
+.ws-workspace-preview { flex:1 1 46%; min-width:0; width:100%; max-width:520px; display:block; text-align:left; background:#F5F7FA; color:var(--ws-ink); border:1px solid #DCE3EB; border-radius:16px; overflow:hidden; animation:none; box-shadow:0 12px 36px #0002; }
+.ws-preview-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:16px 18px; background:white; border-bottom:1px solid #DCE3EB; }
+.ws-preview-head span { margin-left:auto; font-size:12px; color:var(--ws-muted); }
+.ws-preview-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:18px; }
+.ws-preview-tile { display:flex; flex-direction:column; gap:8px; min-width:0; padding:16px; background:#fff; border:1px solid #DCE3EB; border-radius:10px; text-decoration:none; color:var(--ws-ink); }
+.ws-preview-tile svg,.ws-preview-wide svg { color:#2563EB; flex:none; }
+.ws-preview-tile span { color:var(--ws-muted); font-size:12px; overflow-wrap:anywhere; }
+.ws-preview-wide { grid-column:1/-1; display:flex; align-items:center; gap:10px; padding:14px; border-radius:8px; background:#E8F0FF; font-size:13px; }
+.ws-preview-foot { padding:0 18px 18px; color:var(--ws-muted); font-size:12px; }
+.ws-section-head { text-align:left; margin-bottom:28px; }
+.ws-section-head h2 { display:block; }
+.ws-kicker { justify-content:flex-start; letter-spacing:1px; }
+.ws-kicker::before,.ws-kicker::after { display:none; }
+.ws-pillars,.ws-roles-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.ws-pillar,.ws-role-card { opacity:1; transform:none; animation:none!important; border:1px solid #DCE3EB; border-radius:12px; box-shadow:none; min-width:0; cursor:default; }
+.ws-pillar:hover,.ws-role-card:hover { transform:none; box-shadow:none; }
+.ws-pillar-head { padding:18px; align-items:flex-start; }
+.ws-pillar-icon,.ws-role-avatar { background:#E8F0FF; color:#2563EB; box-shadow:none; border-radius:10px; }
+.ws-pillar-items.ws-expanded { max-height:none; padding:0 18px 18px; }
+.ws-pillar-item { animation:none; padding:8px 0; background:none; font-size:14px; align-items:flex-start; }
+.ws-band { background:#F5F7FA; }
+.ws-pipeline { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; overflow:visible; padding:0; }
+.ws-pipe-step { min-width:0; align-items:flex-start; padding:16px; border:1px solid #DCE3EB; border-radius:10px; background:white; }
+.ws-step-number { color:var(--ws-muted); font-size:12px; font-weight:700; }
+.ws-pipe-node { border:0; border-radius:8px; color:#2563EB; background:#E8F0FF; box-shadow:none; width:44px; height:44px; }
+.ws-pipe-label { max-width:none; font-size:14px; color:var(--ws-ink); text-align:left; }
+.ws-role-card { align-items:flex-start; text-align:left; padding:24px; }
+.ws-role-card .ws-role-avatar { color:#2563EB; }
+.ws-cta-box { max-width:none; border-radius:12px; background:#F5F7FA; border:1px solid #DCE3EB; box-shadow:none; }
+.ws-cta-btns .ws-btn-gold { color:#17243A!important; }
+.ws-next .ws-kicker,.ws-next h2 { justify-content:center; }
+.ws-next-card { background:#fff; border:1px dashed #DCE3EB; border-radius:10px; }
+.ws-next-card:hover { transform:none; }
+.ws-foot { background:#F5F7FA; }
+@media(max-width:980px) { .ws-pillars { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:860px) { .ws-hero-content { align-items:center; text-align:left; } .ws-hero-actions { justify-content:flex-start; } .ws-workspace-preview { flex:auto; } }
+@media(max-width:620px) { .ws-pillars,.ws-roles-grid { grid-template-columns:1fr; } .ws-pipeline { grid-template-columns:repeat(2,minmax(0,1fr)); } .ws-preview-body { padding:12px; gap:8px; } .ws-preview-tile { padding:12px; } .ws-brand span { display:block; font-size:14px; } .ws-navin { gap:6px; min-height:64px; } .ws-nav .ws-btn { padding-inline:10px; font-size:13px; } .ws-lang { min-width:40px; font-size:13px; } }
+@media(prefers-reduced-motion:reduce) { .ws *, .ws *::before,.ws *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
