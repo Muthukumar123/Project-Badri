@@ -266,7 +266,7 @@ test("Opening stock from the supplier bills is entered once, with real batches, 
   assert.equal(tx("A000770"), 5521574); assert.equal(tx("ME0398"), 1437256 + 929457);
   const owner = await login(app, "owner", "Xk39mtq7", BADRI);
   assert.equal((db.prepare("SELECT COUNT(*) n FROM stock_batch WHERE expiry_date IS NOT NULL").get() as any).n, 18, "real expiry dates are on file");
-  assert.equal((await owner.get("/api/reports/purchases_by_supplier")).rows.length, 2);
+  assert.equal((await owner.get("/api/reports/purchases_by_supplier?from=2026-11-01&to=2026-11-30")).rows.length, 2);
 });
 
 test("The two day sheets load as real bills, collections and cash handovers, and every role sees its own view of them", async () => {

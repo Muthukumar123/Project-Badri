@@ -13,6 +13,7 @@ import { PayPage } from "./pay";
 import { Site } from "./site";
 import { Bell } from "./bell";
 import { Home } from "./home";
+import { Assistant } from "./assistant";
 import { Purchase } from "./purchase";
 import { Tour } from "./tour";
 import { Deliver, NewOrders, ProductDetail, OrderScreen, Pack, Receive, Stock } from "./inventory";
@@ -98,10 +99,15 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { hash: "#/deliver", icon: Truck, label: t("deliver"), show: has("delivery.run") },
     { hash: "#/dues", icon: ReceiptIndianRupee, label: t("dues"), show: has("dues.read") && !field },
     { hash: "#/reports", icon: BarChart3, label: t("reports"), show: has("report.view") || has("report.own_only") },
-    { hash: "#/staff", icon: Users, label: t("manage"), show: has("user.manage") },
+    { hash: "#/staff", icon: Users, label: ta ? "பணியாளர் & அமைப்புகள்" : "Team & settings", show: has("user.manage") },
   ].filter((x) => x.show);
   const [more, setMore] = useState(false);
-  useEffect(() => { setMore(false); }, [hash]);
+  const [search, setSearch] = useState("");
+  const [finder, setFinder] = useState(false);
+  const priority = field ? ["#/deliver","#/today","#/handover","#/reports"] : ["#/home","#/orders","#/today","#/pack","#/deliver","#/purchase","#/documents","#/stock","#/dues","#/day","#/handover","#/approvals","#/reports","#/staff"];
+  tabs.sort((x,y)=>priority.indexOf(x.hash)-priority.indexOf(y.hash));
+  const groups = [{label:ta?"விற்பனை & டெலிவரி":"Sales & delivery",links:["#/orders","#/today","#/pack","#/deliver"]},{label:ta?"கொள்முதல் & சரக்கு":"Purchase & stock",links:["#/purchase","#/documents","#/stock"]},{label:ta?"பணம் & கணக்கு":"Money & accounts",links:["#/dues","#/day","#/handover","#/approvals"]},{label:ta?"அறிக்கைகள் & அமைப்புகள்":"Reports & settings",links:["#/reports","#/staff"]}];
+  useEffect(() => { setMore(false); setFinder(false); setSearch(""); window.scrollTo(0,0); }, [hash]);
   const cutoff = simple ? 3 : 4;
   const first = field ? "#/deliver" : tabs[0]?.hash ?? "#/home";
   const [, a, b] = hash.split("/");
@@ -116,7 +122,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "stock") body = <Stock me={me} />;
   else if (a === "receive") body = <Receive />;
   else if (a === "order" && b) body = <OrderScreen id={b} />;
-  else if (a === "home") body = <Home />;
+  else if (a === "home") body = <Home assistant={has("report.view")&&has("scope.all_beats")?<Assistant allowed={tabs.map(x=>x.hash)} />:undefined} />;
   else if (a === "product" && b) body = <ProductDetail id={b} />;
   else if (a === "orders") body = <NewOrders />;
   else if (a === "pack") body = <Pack me={me} />;
@@ -129,10 +135,12 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   else if (a === "today") body = <Shops me={me} />;
   else { go(first); body = null; }
   const active = tabs.find((x) => x.hash.slice(2) === a)?.hash;
+  const parent = ({shop:"today",collect:"today",bill:"today",receive:"stock",product:"stock",order:"orders"} as Record<string,string>)[a??""];
+  const pageName = tabs.find(x=>x.hash===hash || x.hash==="#/"+parent)?.label ?? (a==="password"?t("changePassword"):"");
   const title = me.business.name;
-  const tourKey = `tour:${me.user.id}`;
-  const [tour, setTour] = useState(() => { try { return localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
-  const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); };
+  const tourKey = `tour:${me.business.id}:${me.user.id}`;
+  const [tour, setTour] = useState(() => { try { return !me.user.tour_seen && localStorage.getItem(tourKey) !== "done"; } catch { return false; } });
+  const closeTour = () => { try { localStorage.setItem(tourKey, "done"); } catch { /* private window */ } setTour(false); void api.post("/api/me/tour").catch(()=>{}); };
   const profile = me.roles.includes("Owner") ? (ta ? "உரிமையாளர்" : "Owner") : field ? (ta ? "டெலிவரி பணியாளர்" : "Delivery person") : me.roles.every(r => r === "Auditor") ? (ta ? "தணிக்கை" : "Auditor") : (ta ? "அலுவலகம்" : "Office");
   const who = [lang === "ta" && me.user.display_name_ta ? me.user.display_name_ta : me.user.display_name, profile].join(" · ");
   const trial = me.roles.includes("Owner") && me.subscription?.status === "Trial" && me.subscription.trial_ends_at ? daysUntil(me.subscription.trial_ends_at) : null;
@@ -147,8 +155,10 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
       {tour && <Tour roles={me.roles} onDone={closeTour} />}
       <OfflineBar />
       {trial !== null && <div className="notice" role="status"><Sparkles size={20} aria-hidden />{trial >= 0 ? `${t("trial")} · ${trial} ${t("days")} ${t("left")}` : t("trialOver")}</div>}
+      <div className="workspace-tools no-print"><div className="workspace-location"><span>{ta?"பணியிடம்":"Workspace"}</span><strong>{pageName}</strong></div><button className="workspace-find" onClick={()=>setFinder(!finder)} aria-expanded={finder}>{ta?"வேலை தேடு":"Find a task"} <MoreHorizontal size={20} aria-hidden /></button><button className="workspace-find" onClick={()=>go(first)}>{ta?"முகப்பு":"Home"}</button></div>
+      {finder&&<div className="workspace-finder no-print"><label className="f">{ta?"என்ன செய்ய வேண்டும்?":"What do you want to do?"}<input autoFocus value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setFinder(false);}} placeholder={ta?"பில், சரக்கு, வசூல்…":"Orders, stock, collections…"}/></label>{groups.concat([{label:ta?"முகப்பு":"Home",links:["#/home"]}]).map(g=>{const matches=tabs.filter(x=>g.links.includes(x.hash)&&(!search||(`${x.label} ${x.hash} ${g.label}`).toLowerCase().includes(search.toLowerCase())));return matches.length>0&&<section key={g.label}><h3>{g.label}</h3>{matches.map(x=><button key={x.hash} onClick={()=>{setFinder(false);go(x.hash);}}>{x.label}</button>)}</section>;})}</div>}
       {body}
-      {tabs.length > 1 && <nav className={`bar ${["collect", "bill", "receive", "order"].includes(a ?? "") ? "hide-m" : ""}`} aria-label="menu"><div>{tabs.map((x, i) => { const I = x.icon; return <button key={x.hash} className={`${active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} ${i >= cutoff ? "m-hide" : ""}`} aria-current={active === x.hash ? "page" : undefined} onClick={() => { setMore(false); go(x.hash); }}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button>; })}{tabs.length > cutoff && <button className="more-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span className="ico"><MoreHorizontal size={24} aria-hidden /></span><span className="t">{ta ? "மேலும்" : "More"}</span></button>}</div></nav>}
+      {tabs.length > 1 && <nav className={`bar ${["collect", "bill", "receive", "order"].includes(a ?? "") ? "hide-m" : ""}`} aria-label="menu"><div>{tabs.map((x, i) => { const I = x.icon; const group = groups.find(g=>g.links[0]===x.hash || (g.links.includes(x.hash)&&!tabs.slice(0,i).some(y=>g.links.includes(y.hash)))); return <div key={x.hash} className={`nav-entry ${i>=cutoff?"nav-entry-hidden":""}`}>{group&&<span className="nav-group-title">{group.label}</span>}<button key={x.hash} className={`${active === x.hash || (a === "shop" && x.hash === "#/today") ? "on" : ""} ${i >= cutoff ? "m-hide" : ""}`} aria-current={active === x.hash ? "page" : undefined} onClick={() => { setMore(false); go(x.hash); }}><span className="ico"><I size={24} aria-hidden /></span><span className="t">{x.label}</span></button></div>; })}{tabs.length > cutoff && <button className="more-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span className="ico"><MoreHorizontal size={24} aria-hidden /></span><span className="t">{ta ? "மேலும்" : "More"}</span></button>}</div></nav>}
       {more && <div className="nav-overflow" onClick={() => setMore(false)}><div className="nav-overflow-panel" role="dialog" aria-label={ta ? "மேலும்" : "More navigation"} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setMore(false); }}><button onClick={() => setMore(false)} autoFocus><X size={20} />{ta ? "மூடு" : "Close"}</button>{tabs.slice(cutoff).map(x => { const I = x.icon; return <button key={x.hash} className={active === x.hash ? "on" : ""} onClick={() => { setMore(false); go(x.hash); }}><I size={20} aria-hidden />{x.label}</button>; })}</div></div>}
     </div>
   );

@@ -38,21 +38,29 @@ export function Shops({ me }: { me: Me }) {
   const [allShops, setAllShops] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [offset,setOffset]=useState(0);
+  const [more,setMore]=useState(false);
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
   const isOwner = me.roles.some((r: string) => ["Owner", "Manager", "Accounts"].includes(r));
   useEffect(() => {
     if (isOwner) {
       // Owner/Manager sees ALL shops with dues
-      api.get<any[]>("/api/retailers?limit=200").then(setAllShops).catch((e) => setErr(msg(e, t)));
+
     }
     api.get<Visit[]>("/api/visits").then(setRows).catch((e) => setErr(msg(e, t)));
   }, []);
+  useEffect(()=>{
+    if(!isOwner)return;
+    let active=true;
+    const timer=setTimeout(()=>{api.get<any[]>("/api/retailers?limit=50&offset="+offset+"&q="+encodeURIComponent(q.trim().slice(0,60))).then(v=>{if(active){setAllShops(v);setMore(v.length===50);}}).catch(e=>{if(active)setErr(msg(e,t));});},200);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[isOwner,q,offset]);
   const simple = me.user.ui_mode === "Simple";
   // For owner: show all shops; for field: show today's visits
   const displayRows = isOwner && allShops ? allShops : null;
   const visitRows = rows;
   const shown = useMemo(() => {
-    if (isOwner && allShops) return allShops.filter((s: any) => !q || (s.name + " " + (s.name_ta ?? "") + s.code).toLowerCase().includes(q.toLowerCase()));
+    if (isOwner && allShops) return allShops;
     return (rows ?? []).filter((v) => !q || (v.name + " " + (v.name_ta ?? "") + v.code).toLowerCase().includes(q.toLowerCase()));
   }, [rows, allShops, q, isOwner]);
   const loaded = isOwner ? !!allShops : !!rows;
@@ -62,9 +70,9 @@ export function Shops({ me }: { me: Me }) {
       {!isOwner && rows && rows.length > 0 && <DayBanner rows={rows} />}
       {isOwner && allShops && <div className="banner" style={{ background: "var(--navy)" }}>
         <div className="kicker" style={{ color: "rgba(255,255,255,.7)" }}>{t("allShops")}</div>
-        <div className="big3">{allShops.length} <span style={{ fontSize: 16, fontWeight: 600 }}>{ta ? "கடைகள்" : "shops"}</span></div>
+        <div className="big3">{offset+allShops.length} <span style={{ fontSize: 16, fontWeight: 600 }}>{ta ? "வரை காட்டப்படுகிறது" : "shown through"}</span></div>
       </div>}
-      <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
+      <input placeholder={t("search")} value={q} onChange={(e) => {setQ(e.target.value);setOffset(0);}} aria-label={t("search")} />
       {!loaded && !err && <Loading />}
       {loaded && !shown.length && <div className="card muted">{t("noShops")}</div>}
       {isOwner ? shown.map((s: any) => (
@@ -93,6 +101,7 @@ export function Shops({ me }: { me: Me }) {
           </button>
         );
       })}
+      {isOwner&&<div className="grid2"><button className="btn ghost" disabled={offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>{ta?"முந்தையவை":"Previous"}</button><button className="btn ghost" disabled={!more} onClick={()=>setOffset(offset+50)}>{ta?"அடுத்தவை":"Next"}</button></div>}
     </div>
   );
 }
@@ -123,7 +132,7 @@ export function Shop({ me, id }: { me: Me; id: string }) {
   const ta = (localStorage.getItem("lang") ?? "ta") === "ta";
   const can = (p: string) => me.permissions.includes(p) || me.roles.includes("Owner");
   useEffect(() => {
-    api.get<any[]>("/api/retailers?limit=200").then((l) => setShop(l.find((r) => r.id === id) ?? null)).catch((e) => setErr(msg(e, t)));
+    api.get<any>(`/api/retailers/${id}`).then(setShop).catch((e) => setErr(msg(e, t)));
     if (can("dues.read")) api.get<Dues>(`/api/retailers/${id}/dues`).then(setDues).catch((e) => setErr(msg(e, t)));
   }, [id]);
   const closeShop = async () => { try { const v = await api.post<{ id: string }>("/api/visits", { retailer_id: id }); await api.post(`/api/visits/${v.id}/status`, { status: "ShopClosed" }); go("#/today"); } catch (e) { setErr(msg(e, t)); } };

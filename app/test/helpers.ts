@@ -11,7 +11,7 @@ export interface Client { token: string; get: (u: string) => Promise<any>; post:
 export async function setup() {
   const db: Db = openDb(":memory:");
   const dataDir = mkdtempSync(join(tmpdir(), "tf-test-"));   // uploaded files and backups need somewhere to live
-  const app = await buildApp({ db, secret: "x".repeat(40), dataDir });
+  const app = await buildApp({ db, secret: "x".repeat(40), dataDir, rateLimitMax: 2000 });
   return { db, app, dataDir };
 }
 

@@ -22,7 +22,16 @@ export function openDb(file: string): Db {
   if (file !== ":memory:") { db.pragma("journal_mode = WAL"); db.pragma("synchronous = NORMAL"); db.pragma("busy_timeout = 5000"); }
   const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tenant'").get();
   if (!has) db.exec(readFileSync(schemaPath(), "utf8")); else migrate(db);
+  ensureStaffProfile(db);
   return db;
+}
+
+/** Additive profile fields; existing accounts and credentials are preserved. */
+function ensureStaffProfile(db: Db) {
+  const cols = db.prepare("PRAGMA table_info(app_user)").all() as {name:string}[];
+  for (const [name,ddl] of [["home_address","TEXT"],["alternate_phone","TEXT"],["joined_on","TEXT"],["tour_seen","INTEGER NOT NULL DEFAULT 0"]] as const) {
+    if (!cols.some(c=>c.name===name)) db.exec(`ALTER TABLE app_user ADD COLUMN ${name} ${ddl}`);
+  }
 }
 
 /** Tables added after the first release. A database created earlier gets them on start-up; nothing existing is touched. */
