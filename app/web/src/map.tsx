@@ -78,7 +78,18 @@ function LocationMap({url,route=false}:{url:string;route?:boolean}) {
     {fallback&&<p role="status">{t("Azure Maps unavailable. Showing OpenStreetMap.","Azure Maps கிடைக்கவில்லை. OpenStreetMap காட்டப்படுகிறது.")}</p>}
     {tileError&&<p role="alert">{t("Map tiles unavailable. Shop list is still available.","வரைபடம் கிடைக்கவில்லை. கடை பட்டியல் உள்ளது.")}</p>}
     {route&&<p className="muted">{t("Dashed line shows assigned stop order, not a road route. Open directions for navigation.","கோடு கடை வரிசையை மட்டும் காட்டுகிறது. வழி காண்க.")}</p>}
-    <details className="geo-list"><summary>{t("Shop list and directions","கடை பட்டியல் மற்றும் வழி")} ({filtered.length})</summary>{filtered.map(p=><div key={p.id} className="geo-list-row"><span><strong>{name(p)}</strong><small>{p.village??""}{p.status?" · "+p.status:""}</small></span>{!route&&p.balance_paise!==undefined&&<span>{rupees(p.balance_paise)}</span>}{valid(p)?<button className="btn ghost" onClick={()=>{instance.current?.setView([p.lat,p.lng],18)}}>{t("Locate","இடம்")}</button>:<span className="muted">{t("No GPS","GPS இல்லை")}</span>}</div>)}</details>
+    <details className="geo-list">
+      <summary>{t("Shop list and directions","கடை பட்டியல் மற்றும் வழி")} ({filtered.length})</summary>
+      <div className="geo-list-body" role="region" aria-label={t("Shop directory","கடை பட்டியல்")} tabIndex={0}>
+        <div className="geo-list-head"><span>{t("Shop","கடை")}</span><span>{route?t("Status","நிலை"):t("Outstanding","பாக்கி")}</span><span>{t("Location","இடம்")}</span></div>
+        {filtered.length===0&&<p className="muted" style={{padding:12}}>{t("No matching shops","கடைகள் இல்லை")}</p>}
+        {filtered.map(p=><div key={p.id} className="geo-list-row">
+          <span><strong>{name(p)}</strong><small>{p.village??""}</small></span>
+          <span>{route?(p.status??"—"):(p.balance_paise===undefined?"—":rupees(p.balance_paise))}</span>
+          {valid(p)?<button type="button" className="btn ghost" aria-label={t("Locate","இடம்")+" "+name(p)} onClick={()=>{instance.current?.setView([p.lat,p.lng],18);mapRef.current?.scrollIntoView({block:"start"});}}>{t("Locate","இடம்")}</button>:<span className="geo-no-gps">{t("No GPS","GPS இல்லை")}</span>}
+        </div>)}
+      </div>
+    </details>
   </section>;
 }
 export function ShopMap({beatId}:{beatId?:string}) {return <LocationMap url={"/api/shops/map"+(beatId?"?beat_id="+encodeURIComponent(beatId):"")}/>;}
