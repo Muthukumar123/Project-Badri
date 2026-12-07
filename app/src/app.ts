@@ -37,7 +37,7 @@ export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot
 
 export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   const app = Fastify({ logger: o.production ? { level: "info", redact: ["req.headers.cookie", "req.headers.authorization"] } : false, trustProxy: true, bodyLimit: 1_000_000 });
-  await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https://tile.openstreetmap.org"], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"] } } });
+  await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https://tile.openstreetmap.org", "https://basemaps.cartocdn.com"], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"] } } });
   await app.register(cookie);
   await app.register(rateLimit, { global: true, max: o.rateLimitMax ?? 300, timeWindow: "1 minute" });
 
