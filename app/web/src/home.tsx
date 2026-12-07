@@ -74,7 +74,7 @@ export function Home({assistant}: {assistant?: ReactNode} = {}) {
   /* ---- Stat data ---- */
   const weekPaise = d.week.map((x: any) => x.paise / 100);
   const weekBars = d.week.map((x: any) => ({ label: x.d.slice(8, 10) + "/" + x.d.slice(5, 7), value: x.paise / 100 }));
-  const modeData = charts?.collection_modes?.map((m: any) => ({ label: m.mode, value: m.count })) ?? [];
+  const modeData = charts?.collection_modes?.map((m: any) => ({ label: m.mode, value: m.total_paise })) ?? [];
   const ageData = charts
     ? [
         { label: ta ? "இன்னும் காலம்" : "Not due", value: charts.ageing.current },
@@ -95,6 +95,8 @@ export function Home({assistant}: {assistant?: ReactNode} = {}) {
     [L(W.exp), d.expiring_30, AlertTriangle, "#/reports"],
   ];
   const open = items.filter((i) => i[1] > 0);
+  const pendingCount = open.reduce((sum, item) => sum + item[1], 0);
+  const overdueShare = d.dues_paise > 0 ? Math.min(100, Math.round(100 * d.overdue_paise / d.dues_paise)) : 0;
 
   /* ---- Quick action buttons ---- */
   const quickActions: [string, any, string][] = [
@@ -108,6 +110,15 @@ export function Home({assistant}: {assistant?: ReactNode} = {}) {
     <div className="page dashboard">
       <div className="full-w dashboard-heading"><h1>{ta ? "வணிக நிலவரம்" : "Business overview"}</h1><p className="muted">{greeting(ta)} · {new Intl.DateTimeFormat(ta ? "ta-IN" : "en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" }).format(new Date())}</p></div>
 
+      <section className="card full-w daily-brief">
+        <h2>{ta ? "இன்றைய முக்கிய தகவல்" : "Today's business briefing"}</h2>
+        <div className="brief-grid">
+          <button onClick={()=>location.hash="#/dues"}><span>{ta?"கெடு கடந்த பாக்கி":"Overdue share of dues"}</span><strong>{overdueShare}%</strong><small>{rupees(d.overdue_paise)} · {d.overdue_shops} {L(W.shops)}</small></button>
+          <button onClick={()=>location.hash="#/reports"}><span>{ta?"30 நாளில் காலாவதி":"Expiring within 30 days"}</span><strong>{d.expiring_30}</strong><small>{ta?"பேட்ச் அறிக்கை":"Review batch reports"}</small></button>
+          <button onClick={()=>document.getElementById("dashboard-actions")?.scrollIntoView()}><span>{ta?"கவனிக்க வேண்டியவை":"Open exceptions"}</span><strong>{pendingCount}</strong><small>{ta?"கீழே உள்ள பணிகளை பார்க்கவும்":"See the action list below"}</small></button>
+        </div>
+        <p className="muted">{ta?"தற்போதைய வணிகத் தரவிலிருந்து கணக்கிடப்பட்டது":"Calculated from current business records, not an AI prediction."}</p>
+      </section>
       {/* ---- Today + Week twin stat tiles ---- */}
       <div className="grid2 stat-grid">
         {/* Sales: today vs week */}
@@ -180,7 +191,7 @@ export function Home({assistant}: {assistant?: ReactNode} = {}) {
       </div>
 
       {/* ---- Action items ---- */}
-      <div className="card full-w">
+      <div className="card full-w" id="dashboard-actions">
         <h2>{L(W.actions)}</h2>
         {!open.length && <div className="muted mt-1">{L(W.nothing)}</div>}
         {open.map(([label, n, I, to]) => (
@@ -243,10 +254,7 @@ export function Home({assistant}: {assistant?: ReactNode} = {}) {
           <MapPin size={18} />
           <b>{L(W.shopMap)}</b>
         </div>
-        <div className="map-wrap">
-          <ShopMap />
-        </div>
-        <div className="map-caption">OpenStreetMap</div>
+        <ShopMap />
       </div>
     </div>
   );
