@@ -9,13 +9,12 @@ interface Place { id:string; name:string; name_ta?:string; village?:string; lat:
 const valid = (p:Place) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat)<=90 && Math.abs(p.lng)<=180 && !(p.lat===0 && p.lng===0);
 const esc = (v:string) => v.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 const providers = {
-  osm: {url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'},
-  light: {url:"https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}
+  osm: {url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}
 };
 function LocationMap({url,route=false}:{url:string;route?:boolean}) {
   const [lang]=useLang(); const ta=lang==="ta"; const t=(en:string, tamil:string)=>ta?tamil:en;
   const [rows,setRows]=useState<Place[]|null>(null), [error,setError]=useState(false), [attempt,setAttempt]=useState(0);
-  const [provider,setProvider]=useState<keyof typeof providers>("light"), [tileError,setTileError]=useState(false);
+  const [tileError,setTileError]=useState(false);
   const [village,setVillage]=useState(""), [search,setSearch]=useState(""), [dues,setDues]=useState(false), [expanded,setExpanded]=useState(false);
   const [mode,setMode]=useState<"pins"|"balances">("pins");
   const mapRef=useRef<HTMLDivElement>(null), instance=useRef<L.Map|null>(null);
@@ -27,9 +26,8 @@ function LocationMap({url,route=false}:{url:string;route?:boolean}) {
   useEffect(()=>{
     if(!mapRef.current||!located.length)return;
     const map=L.map(mapRef.current,{scrollWheelZoom:false, maxZoom:19});instance.current=map;setTileError(false);
-    const base=providers[provider];const tiles=L.tileLayer(base.url,{attribution:base.attribution,maxZoom:19,referrerPolicy:"origin"}).addTo(map);
-    let fallback=false;
-    tiles.on("tileerror",()=>{if(!fallback&&provider==="light"){fallback=true;map.removeLayer(tiles);const alt=L.tileLayer(providers.osm.url,{attribution:providers.osm.attribution,maxZoom:19,referrerPolicy:"origin"}).addTo(map);alt.on("tileerror",()=>setTileError(true));}else if(!fallback)setTileError(true);});
+    const base=providers.osm;const tiles=L.tileLayer(base.url,{attribution:base.attribution,maxZoom:19,referrerPolicy:"origin"}).addTo(map);
+    tiles.on("tileerror",()=>setTileError(true));
     const group=L.layerGroup().addTo(map);
     const coords=located.map(p=>L.latLng(p.lat,p.lng));
     if(route&&coords.length>1)L.polyline(coords,{color:"#0e766d",weight:3,dashArray:"6 8",opacity:.8}).addTo(map);
@@ -52,7 +50,7 @@ function LocationMap({url,route=false}:{url:string;route?:boolean}) {
     draw();map.on("zoomend",draw);
     const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(()=>map.invalidateSize());observer?.observe(mapRef.current);
     return()=>{observer?.disconnect();map.remove();instance.current=null};
-  },[key,provider,mode,ta,route]);
+  },[key,mode,ta,route]);
   useEffect(()=>{if(!expanded)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false)};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[expanded]);
   if(rows===null)return <Loading/>;
   if(error)return <div role="alert">{t("Could not load locations","இடங்களை ஏற்ற முடியவில்லை")} <button className="btn ghost" onClick={()=>setAttempt(n=>n+1)}>{t("Retry","மீண்டும் முயல்")}</button></div>;
@@ -60,9 +58,8 @@ function LocationMap({url,route=false}:{url:string;route?:boolean}) {
   const missing=rows.filter(p=>!valid(p)).length;
   return <section className={"geo-workspace"+(expanded?" geo-expanded":"")} aria-label={t("Location workspace","இடங்கள்")}>
     <div className="geo-summary"><strong>{located.length} / {filtered.length} {t("mapped","வரைபடத்தில்")}</strong><span>{missing} {t("missing coordinates","இடம் பதிவு இல்லை")}</span><button className="btn ghost" onClick={()=>setExpanded(v=>!v)}>{expanded?t("Close","மூடு"):t("Expand map","பெரிய வரைபடம்")}</button></div>
-    <div className="geo-controls"><label>{t("Search shops","கடை தேடு")}<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <div className="geo-controls"><label>{t("Search shops","கடை தேடு")}<input placeholder={t("Search shop or village","கடை அல்லது ஊர் தேடு")} value={search} onChange={e=>setSearch(e.target.value)}/></label>
     <label>{t("Village","ஊர்")}<select value={village} onChange={e=>setVillage(e.target.value)}><option value="">{t("All villages","அனைத்து ஊர்கள்")}</option>{villages.map(v=><option key={v}>{v}</option>)}</select></label>
-    <label>{t("Map style","வரைபட வகை")}<select value={provider} onChange={e=>setProvider(e.target.value as keyof typeof providers)}><option value="osm">OpenStreetMap</option><option value="light">CARTO Light</option></select></label>
     {!route&&<><label>{t("View","பார்வை")}<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="pins">{t("Shops","கடைகள்")}</option><option value="balances">{t("Outstanding balance bubbles","பாக்கி அளவு")}</option></select></label><label className="geo-check"><input type="checkbox" checked={dues} onChange={e=>setDues(e.target.checked)}/>{t("Only shops with dues","பாக்கி உள்ள கடைகள்")}</label></>}
     </div>
     {located.length>0?<div ref={mapRef} className="geo-canvas"/>:<p className="muted">{t("No valid coordinates match this filter.","இந்த தேர்வில் இடங்கள் இல்லை.")}</p>}
