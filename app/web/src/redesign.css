@@ -172,3 +172,44 @@ body { font-family: var(--font); background: var(--bg); letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
   .ws *, .ws *::before, .ws *::after { animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* Public site: clear role-first entry strip and straightforward feature cards */
+.ws .ws-entry-band {
+  background: #eaf3ec;
+  border-bottom: 1px solid #d5e5d7;
+  padding: 24px 0;
+}
+.ws .ws-entry-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.ws .ws-entry-card {
+  display: flex; align-items: center; gap: 14px;
+  min-height: 116px; padding: 20px;
+  background: #fffefa; color: #184a40;
+  text-decoration: none; border: 1px solid #cfe0d4;
+  border-radius: 17px; box-shadow: 0 3px 12px rgba(17,63,51,.06);
+  transition: background .15s, border-color .15s;
+}
+.ws .ws-entry-card:hover { background: #f7fbf6; border-color: #0e766d; }
+.ws .ws-entry-icon {
+  display: grid; place-items: center; flex: 0 0 51px;
+  height: 51px; border-radius: 14px; color: #0c6759; background: #e0f1e8;
+}
+.ws .ws-entry-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ws .ws-entry-copy strong { font-size: 17px; line-height: 1.4; }
+.ws .ws-entry-copy small { color: #526c68; font-size: 13px; line-height: 1.5; }
+.ws .ws-entry-card > svg { flex: 0 0 auto; color: #0c6759; }
+.ws .ws-feature-intro {
+  padding: 15px 20px; margin-bottom: 24px;
+  border-left: 4px solid #d6a64e; background: #faf7ed;
+  border-radius: 0 12px 12px 0;
+}
+.ws .ws-feature-intro span { color: #17473d; font-weight: 700; font-size: 16px; }
+.ws .ws-feature-intro p { margin: 4px 0 0; color: #546962; font-size: 14px; }
+.ws .ws-pillar { background: #fffefa; border: 1px solid #dbe8df; border-radius: 17px; box-shadow: 0 2px 8px rgba(17,63,51,.04); }
+.ws .ws-role-card { background: #fffefa; border: 1px solid #dbe8df; border-radius: 17px; }
+.ws .ws-preview-tile { background: #fffefa; }
+.ws .ws-next-card { border-color: #d7e5df; }
+.ws .ws-foot { background: #123b37; }
+@media (max-width: 900px) {
+  .ws .ws-entry-grid { grid-template-columns: 1fr; }
+  .ws .ws-entry-card { min-height: 82px; padding: 15px 17px; }
+}
