@@ -5,9 +5,9 @@ import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import type { Db } from "./db.js";
-import { ApiError, type Ctx } from "./core.js";
+import { ApiError, ctxOf, can, type Ctx } from "./core.js";
 import { readSession } from "./security.js";
 import { authRoutes } from "./routes/auth.js";
 import { masterRoutes } from "./routes/masters.js";
@@ -37,7 +37,7 @@ export interface AppOpts { db: Db; secret: string; production?: boolean; webRoot
 
 export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
   const app = Fastify({ logger: o.production ? { level: "info", redact: ["req.headers.cookie", "req.headers.authorization"] } : false, trustProxy: true, bodyLimit: 1_000_000 });
-  await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https://tile.openstreetmap.org", "https://basemaps.cartocdn.com"], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"] } } });
+  await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https://tile.openstreetmap.org"], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"] } } });
   await app.register(cookie);
   await app.register(rateLimit, { global: true, max: o.rateLimitMax ?? 300, timeWindow: "1 minute" });
 
@@ -74,6 +74,47 @@ export async function buildApp(o: AppOpts): Promise<FastifyInstance> {
     if (req.ctx && !(req as any).setupRun && !/^\/api\/(me|auth\/change-password|auth\/logout)(\?|$)/.test(req.url) && (o.db.prepare("SELECT must_change_password m FROM app_user WHERE id=?").get(req.ctx.userId) as { m: number } | undefined)?.m) throw new ApiError(403, "must_change_password", "Please choose your own password first");
   });
 
+  // Authenticated, bounded Azure Maps render proxy. The subscription key never reaches the browser.
+  const mapAccess = (req: FastifyRequest) => {
+    const c = ctxOf(req);
+    if (!can(c, "report.view") && !can(c, "visit.read")) throw new ApiError(403, "forbidden", "Map access denied");
+    const key = process.env.AZURE_MAPS_KEY?.trim();
+    if (!key) throw new ApiError(503, "maps_unconfigured", "Azure Maps is not configured");
+    return key;
+  };
+  const mapStyle = z.enum(["road", "satellite", "dark"]);
+  const tilesets = { road: "microsoft.base.road", satellite: "microsoft.imagery", dark: "microsoft.base.darkgrey" } as const;
+  const mapFetch = async (path: string, params: Record<string, string>, key: string) => {
+    const query = new URLSearchParams({ "api-version": "2024-04-01", ...params, "subscription-key": key });
+    try {
+      const result = await fetch("https://atlas.microsoft.com/map/" + path + "?" + query, { signal: AbortSignal.timeout(8000), redirect: "error" });
+      if (!result.ok) throw new Error("upstream");
+      return result;
+    } catch { throw new ApiError(502, "maps_unavailable", "Azure Maps is temporarily unavailable"); }
+  };
+  app.get("/api/maps/config", async (req) => {
+    const c = ctxOf(req);
+    if (!can(c, "report.view") && !can(c, "visit.read")) throw new ApiError(403, "forbidden", "Map access denied");
+    return { azure: !!process.env.AZURE_MAPS_KEY?.trim() };
+  });
+  app.get("/api/maps/tile/:style/:zoom/:x/:y", { config: { rateLimit: { max: 240, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const key = mapAccess(req);
+    const p = z.object({ style: mapStyle, zoom: z.coerce.number().int().min(0).max(19), x: z.coerce.number().int().min(0), y: z.coerce.number().int().min(0) }).parse(req.params);
+    if (p.x >= 2 ** p.zoom || p.y >= 2 ** p.zoom) throw new ApiError(400, "invalid_tile", "Invalid tile coordinates");
+    const result = await mapFetch("tile", { tilesetId: tilesets[p.style], zoom: String(p.zoom), x: String(p.x), y: String(p.y), tileSize: "256", view: "IN" }, key);
+    const type = result.headers.get("content-type")?.split(";")[0];
+    if (type !== "image/png" && type !== "image/jpeg") throw new ApiError(502, "maps_unavailable", "Unexpected map response");
+    return reply.type(type).header("Cache-Control", "private, no-store").send(Buffer.from(await result.arrayBuffer()));
+  });
+  app.get("/api/maps/attribution", async (req) => {
+    const key = mapAccess(req);
+    const q = z.object({ style: mapStyle, zoom: z.coerce.number().int().min(0).max(19), bounds: z.string().regex(/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$/) }).parse(req.query);
+    const b = q.bounds.split(",").map(Number);
+    if (b[0]! < -180 || b[2]! > 180 || b[1]! < -90 || b[3]! > 90 || b[0]! >= b[2]! || b[1]! >= b[3]!) throw new ApiError(400, "invalid_bounds", "Invalid map bounds");
+    const result = await mapFetch("attribution", { tilesetId: tilesets[q.style], zoom: String(q.zoom), bounds: q.bounds, view: "IN" }, key);
+    const data = await result.json() as { attributions?: unknown };
+    return { attributions: Array.isArray(data.attributions) ? data.attributions.filter((x): x is string => typeof x === "string") : [] };
+  });
   app.get("/api/health", async () => ({ ok: true }));
   authRoutes(app, o);
   masterRoutes(app);
