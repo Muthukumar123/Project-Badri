@@ -1,188 +1,75 @@
-/**
- * Leaflet + OpenStreetMap map component for shop locations and delivery routes.
- * Truly free — no API key needed. Tiles from OSM.
- */
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api, rupees } from "./api";
 import { useLang } from "./i18n";
 import { Loading } from "./ui";
 import L from "leaflet";
-const escapeMapText = (value: string) => value.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 import "leaflet/dist/leaflet.css";
 
-/* Custom marker icons using SVG data URIs — no external images needed */
-const ICON_SHOP = L.divIcon({
-  className: "map-marker-shop",
-  html: `<svg width="28" height="36" viewBox="0 0 28 36" xmlns="http://www.w3.org/2000/svg">
-    <path d="M14 0C6.27 0 0 6.27 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.27 21.73 0 14 0z" fill="#2563EB"/>
-    <circle cx="14" cy="13" r="6" fill="#fff"/>
-    <path d="M11 11h6v1h-6z M10 13h8v1h-8z M11 15h6v1h-6z" fill="#2563EB"/>
-  </svg>`,
-  iconSize: [28, 36], iconAnchor: [14, 36], popupAnchor: [0, -36],
-});
-
-const ICON_STOP = L.divIcon({
-  className: "map-marker-stop",
-  html: `<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-    <circle cx="12" cy="12" r="10" fill="#7C3AED" stroke="#fff" stroke-width="2"/>
-    <text x="12" y="16" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">●</text>
-  </svg>`,
-  iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12],
-});
-
-interface ShopLocation {
-  id: string; name: string; name_ta?: string; village?: string;
-  lat: number; lng: number; balance_paise?: number;
-}
-
-interface RouteStop extends ShopLocation { sequence: number; status?: string }
-
-const W = {
-  shopMap: { ta: "கடைகள் வரைபடம்", en: "Shop map" },
-  route: { ta: "டெலிவரி பாதை", en: "Delivery route" },
-  noLoc: { ta: "இடங்கள் கிடைக்கவில்லை", en: "No locations available" },
-  loadError: { ta: "இடங்களை ஏற்ற முடியவில்லை. மீண்டும் முயலுங்கள்.", en: "Could not load locations. Please try again." },
-  tileError: { ta: "வரைபட பின்னணி ஏற்றப்படவில்லை. இணைய இணைப்பை சரிபார்த்து மீண்டும் முயலுங்கள்.", en: "The map background could not load. Check your connection and try again." },
-  retry: { ta: "மீண்டும் முயல்", en: "Try again" },
-  balance: { ta: "பாக்கி", en: "Balance" },
-  stop: { ta: "நிறுத்தம்", en: "Stop" },
+interface Place { id:string; name:string; name_ta?:string; village?:string; lat:number; lng:number; balance_paise?:number; sequence?:number; status?:string }
+const valid = (p:Place) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat)<=90 && Math.abs(p.lng)<=180 && !(p.lat===0 && p.lng===0);
+const esc = (v:string) => v.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
+const providers = {
+  osm: {url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'},
+  light: {url:"https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}
 };
-
-/** Map showing all shops in the beat on a given day */
-export function ShopMap({ beatId }: { beatId?: string }) {
-  const [lang] = useLang(); const ta = lang === "ta"; const L2 = (x: { ta: string; en: string }) => (ta ? x.ta : x.en);
-  const mapRef = useRef<HTMLDivElement>(null);
-  const mapInstance = useRef<L.Map | null>(null);
-  const [shops, setShops] = useState<ShopLocation[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  const [tileError, setTileError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const url = beatId ? `/api/shops/map?beat_id=${beatId}` : "/api/shops/map";
-    let active = true; setShops(null); setLoadError(false);
-    api.get<ShopLocation[]>(url).then(v => { if (active) setShops(v); }).catch(() => { if (active) { setLoadError(true); setShops([]); } });
-    return () => { active = false; };
-  }, [beatId, attempt]);
-
-  useEffect(() => {
-    if (!shops || !mapRef.current) return;
-    if (mapInstance.current) { mapInstance.current.remove(); mapInstance.current = null; }
-
-    const located = shops.filter((s) => s.lat && s.lng);
-    if (!located.length) return;
-
-    const map = L.map(mapRef.current, { zoomControl: true, attributionControl: true });
-    setTileError(false);
-    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-      crossOrigin: true,
-      referrerPolicy: "origin",
-    }).addTo(map);
-    tiles.on("tileerror", () => setTileError(true));
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
-    observer?.observe(mapRef.current);
-
-    const markers = located.map((s) => {
-      const name = ta && s.name_ta ? s.name_ta : s.name;
-      const popup = `<b>${escapeMapText(name)}</b>${s.village ? `<br/>${escapeMapText(s.village)}` : ""}${s.balance_paise ? `<br/>${L2(W.balance)}: ₹${(s.balance_paise / 100).toFixed(0)}` : ""}`;
-      return L.marker([s.lat, s.lng], { icon: ICON_SHOP }).bindPopup(popup).addTo(map);
-    });
-
-    const group = L.featureGroup(markers);
-    map.fitBounds(group.getBounds().pad(0.1));
-    mapInstance.current = map;
-
-    return () => { observer?.disconnect(); map.remove(); mapInstance.current = null; };
-  }, [shops, ta]);
-
-  if (shops === null) return <Loading />;
-  if (loadError) return <div role="alert">{L2(W.loadError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></div>;
-  if (!shops.filter((s) => s.lat && s.lng).length) return <div className="muted" style={{ textAlign: "center", padding: 16 }}>{L2(W.noLoc)}</div>;
-
-  return (
-    <div>
-      <div ref={mapRef} style={{ height: 360, borderRadius: "var(--r)", overflow: "hidden", border: "1px solid var(--line)" }} />
-      {tileError && <p role="alert">{L2(W.tileError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></p>}
-      <div className="muted" style={{ fontSize: 11, marginTop: 4, textAlign: "right" }}>{shops.filter((s) => s.lat && s.lng).length} {L2(W.shopMap).toLowerCase()}</div>
+function LocationMap({url,route=false}:{url:string;route?:boolean}) {
+  const [lang]=useLang(); const ta=lang==="ta"; const t=(en:string, tamil:string)=>ta?tamil:en;
+  const [rows,setRows]=useState<Place[]|null>(null), [error,setError]=useState(false), [attempt,setAttempt]=useState(0);
+  const [provider,setProvider]=useState<keyof typeof providers>("osm"), [tileError,setTileError]=useState(false);
+  const [village,setVillage]=useState(""), [search,setSearch]=useState(""), [dues,setDues]=useState(false), [expanded,setExpanded]=useState(false);
+  const [mode,setMode]=useState<"pins"|"balances">("pins");
+  const mapRef=useRef<HTMLDivElement>(null), instance=useRef<L.Map|null>(null);
+  useEffect(()=>{let active=true;setRows(null);setError(false);setVillage("");api.get<Place[]>(url).then(r=>{if(active)setRows(r)}).catch(()=>{if(active){setRows([]);setError(true)}});return()=>{active=false}},[url,attempt]);
+  const name=(p:Place)=>ta&&p.name_ta?p.name_ta:p.name;
+  const filtered=(rows??[]).filter(p=>(!village||p.village===village)&&(!dues||(p.balance_paise??0)>0)&&(!search||[p.name,p.name_ta,p.village].some(s=>s?.toLowerCase().includes(search.toLowerCase()))));
+  const located=filtered.filter(valid).sort((a,b)=>(a.sequence??0)-(b.sequence??0));
+  const key=JSON.stringify(located);
+  useEffect(()=>{
+    if(!mapRef.current||!located.length)return;
+    const map=L.map(mapRef.current,{scrollWheelZoom:false, maxZoom:19});instance.current=map;setTileError(false);
+    const base=providers[provider];const tiles=L.tileLayer(base.url,{attribution:base.attribution,maxZoom:19,referrerPolicy:"origin"}).addTo(map);
+    let fallback=false;
+    tiles.on("tileerror",()=>{if(!fallback&&provider==="light"){fallback=true;map.removeLayer(tiles);const alt=L.tileLayer(providers.osm.url,{attribution:providers.osm.attribution,maxZoom:19,referrerPolicy:"origin"}).addTo(map);alt.on("tileerror",()=>setTileError(true));}else if(!fallback)setTileError(true);});
+    const group=L.layerGroup().addTo(map);
+    const coords=located.map(p=>L.latLng(p.lat,p.lng));
+    if(route&&coords.length>1)L.polyline(coords,{color:"#0e766d",weight:3,dashArray:"6 8",opacity:.8}).addTo(map);
+    if(coords.length===1)map.setView(coords[0]!,15);else map.fitBounds(L.latLngBounds(coords),{padding:[35,35],maxZoom:15});
+    const popup=(p:Place)=>{const box=document.createElement("div");const title=document.createElement("strong");title.textContent=name(p);box.append(title);
+      const detail=document.createElement("p");detail.textContent=[p.village,p.status,!route&&p.balance_paise!==undefined? t("Balance","பாக்கி")+": "+rupees(p.balance_paise):""].filter(Boolean).join(" · ");box.append(detail);
+      const link=document.createElement("a");link.href="https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(p.lat+","+p.lng);link.target="_blank";link.rel="noopener noreferrer";link.textContent=t("Open directions","வழி காண்க");box.append(link);return box;};
+    const draw=()=>{group.clearLayers();const buckets=new Map<string,Place[]>();
+      for(const p of located){const pt=map.project([p.lat,p.lng],map.getZoom());const cell=Math.floor(pt.x/56)+":"+Math.floor(pt.y/56);const arr=buckets.get(cell)??[];arr.push(p);buckets.set(cell,arr)}
+      for(const arr of buckets.values()){
+        const center=L.latLng(arr.reduce((s,p)=>s+p.lat,0)/arr.length,arr.reduce((s,p)=>s+p.lng,0)/arr.length);
+        const balance=arr.reduce((s,p)=>s+(p.balance_paise??0),0);
+        const color=mode==="balances"&&balance>0?"#b45309":route?"#1d4ed8":"#0e766d";
+        if(mode==="balances"&&!route&&balance>0)L.circleMarker(center,{radius:Math.min(32,10+Math.log10(1+balance)*3),color,fillColor:color,fillOpacity:.2,weight:1,interactive:false}).addTo(group);
+        const label=arr.length>1?String(arr.length):route?String(arr[0]!.sequence??located.indexOf(arr[0]!)+1):"•";
+        const icon=L.divIcon({className:"naanayam-map-pin",html:'<span style="background:'+color+'">'+esc(label)+'</span>',iconSize:[34,34],iconAnchor:[17,17]});
+        const marker=L.marker(center,{icon}).addTo(group);
+        if(arr.length===1)marker.bindPopup(()=>popup(arr[0]!));else marker.on("click",()=>{const bounds=L.latLngBounds(arr.map(p=>[p.lat,p.lng] as [number,number]));if(map.getZoom()<18&&!bounds.getSouthWest().equals(bounds.getNorthEast()))map.fitBounds(bounds,{maxZoom:18,padding:[30,30]});else{const list=document.createElement("div");for(const p of arr){list.append(popup(p));}marker.bindPopup(list,{maxHeight:240}).openPopup();}});
+      }};
+    draw();map.on("zoomend",draw);
+    const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(()=>map.invalidateSize());observer?.observe(mapRef.current);
+    return()=>{observer?.disconnect();map.remove();instance.current=null};
+  },[key,provider,mode,ta,route]);
+  useEffect(()=>{if(!expanded)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false)};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[expanded]);
+  if(rows===null)return <Loading/>;
+  if(error)return <div role="alert">{t("Could not load locations","இடங்களை ஏற்ற முடியவில்லை")} <button className="btn ghost" onClick={()=>setAttempt(n=>n+1)}>{t("Retry","மீண்டும் முயல்")}</button></div>;
+  const villages=[...new Set(rows.map(p=>p.village).filter((x):x is string=>!!x))].sort();
+  const missing=rows.filter(p=>!valid(p)).length;
+  return <section className={"geo-workspace"+(expanded?" geo-expanded":"")} aria-label={t("Location workspace","இடங்கள்")}>
+    <div className="geo-summary"><strong>{located.length} / {filtered.length} {t("mapped","வரைபடத்தில்")}</strong><span>{missing} {t("missing coordinates","இடம் பதிவு இல்லை")}</span><button className="btn ghost" onClick={()=>setExpanded(v=>!v)}>{expanded?t("Close","மூடு"):t("Expand map","பெரிய வரைபடம்")}</button></div>
+    <div className="geo-controls"><label>{t("Search shops","கடை தேடு")}<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <label>{t("Village","ஊர்")}<select value={village} onChange={e=>setVillage(e.target.value)}><option value="">{t("All villages","அனைத்து ஊர்கள்")}</option>{villages.map(v=><option key={v}>{v}</option>)}</select></label>
+    <label>{t("Map style","வரைபட வகை")}<select value={provider} onChange={e=>setProvider(e.target.value as keyof typeof providers)}><option value="osm">OpenStreetMap</option><option value="light">CARTO Light</option></select></label>
+    {!route&&<><label>{t("View","பார்வை")}<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="pins">{t("Shops","கடைகள்")}</option><option value="balances">{t("Outstanding balance bubbles","பாக்கி அளவு")}</option></select></label><label className="geo-check"><input type="checkbox" checked={dues} onChange={e=>setDues(e.target.checked)}/>{t("Only shops with dues","பாக்கி உள்ள கடைகள்")}</label></>}
     </div>
-  );
+    {located.length>0?<div ref={mapRef} className="geo-canvas"/>:<p className="muted">{t("No valid coordinates match this filter.","இந்த தேர்வில் இடங்கள் இல்லை.")}</p>}
+    {tileError&&<p role="alert">{t("Map tiles unavailable. Shop list is still available.","வரைபடம் கிடைக்கவில்லை. கடை பட்டியல் உள்ளது.")}</p>}
+    {route&&<p className="muted">{t("Dashed line shows assigned stop order, not a road route. Open directions for navigation.","கோடு கடை வரிசையை மட்டும் காட்டுகிறது. வழி காண்க.")}</p>}
+    <details className="geo-list"><summary>{t("Shop list and directions","கடை பட்டியல் மற்றும் வழி")} ({filtered.length})</summary>{filtered.map(p=><div key={p.id} className="geo-list-row"><span><strong>{name(p)}</strong><small>{p.village??""}{p.status?" · "+p.status:""}</small></span>{!route&&p.balance_paise!==undefined&&<span>{rupees(p.balance_paise)}</span>}{valid(p)?<button className="btn ghost" onClick={()=>{instance.current?.setView([p.lat,p.lng],18)}}>{t("Locate","இடம்")}</button>:<span className="muted">{t("No GPS","GPS இல்லை")}</span>}</div>)}</details>
+  </section>;
 }
-
-/** Map showing delivery route with connected stops */
-export function RouteMap({ date, salesmanId }: { date?: string; salesmanId?: string }) {
-  const [lang] = useLang(); const ta = lang === "ta"; const L2 = (x: { ta: string; en: string }) => (ta ? x.ta : x.en);
-  const mapRef = useRef<HTMLDivElement>(null);
-  const mapInstance = useRef<L.Map | null>(null);
-  const [stops, setStops] = useState<RouteStop[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  const [tileError, setTileError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (date) params.set("date", date);
-    if (salesmanId) params.set("salesman_id", salesmanId);
-    let active = true; setStops(null); setLoadError(false);
-    api.get<RouteStop[]>(`/api/delivery/route?${params}`).then(v => { if (active) setStops(v); }).catch(() => { if (active) { setLoadError(true); setStops([]); } });
-    return () => { active = false; };
-  }, [date, salesmanId, attempt]);
-
-  useEffect(() => {
-    if (!stops || !mapRef.current) return;
-    if (mapInstance.current) { mapInstance.current.remove(); mapInstance.current = null; }
-
-    const located = stops.filter((s) => s.lat && s.lng);
-    if (!located.length) return;
-
-    const map = L.map(mapRef.current, { zoomControl: true });
-    setTileError(false);
-    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-      crossOrigin: true,
-      referrerPolicy: "origin",
-    }).addTo(map);
-    tiles.on("tileerror", () => setTileError(true));
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
-    observer?.observe(mapRef.current);
-
-    // Draw route line
-    if (located.length > 1) {
-      const coords = located.sort((a, b) => a.sequence - b.sequence).map((s) => [s.lat, s.lng] as [number, number]);
-      L.polyline(coords, { color: "#7C3AED", weight: 3, opacity: 0.7, dashArray: "8 6" }).addTo(map);
-    }
-
-    // Add numbered markers
-    const markers = located.map((s, i) => {
-      const name = ta && s.name_ta ? s.name_ta : s.name;
-      const numIcon = L.divIcon({
-        className: "map-marker-num",
-        html: `<div style="width:28px;height:28px;border-radius:50%;background:#7C3AED;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)">${i + 1}</div>`,
-        iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14],
-      });
-      return L.marker([s.lat, s.lng], { icon: numIcon })
-        .bindPopup(`<b>${L2(W.stop)} ${i + 1}: ${escapeMapText(name)}</b>${s.village ? `<br/>${escapeMapText(s.village)}` : ""}${s.status ? `<br/>${escapeMapText(s.status)}` : ""}`)
-        .addTo(map);
-    });
-
-    const group = L.featureGroup(markers);
-    map.fitBounds(group.getBounds().pad(0.15));
-    mapInstance.current = map;
-
-    return () => { observer?.disconnect(); map.remove(); mapInstance.current = null; };
-  }, [stops, ta]);
-
-  if (stops === null) return <Loading />;
-  if (loadError) return <div role="alert">{L2(W.loadError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></div>;
-  if (!stops.filter((s) => s.lat && s.lng).length) return <div className="muted" style={{ textAlign: "center", padding: 16 }}>{L2(W.noLoc)}</div>;
-
-  return (
-    <div>
-      <div ref={mapRef} style={{ height: 400, borderRadius: "var(--r)", overflow: "hidden", border: "1px solid var(--line)" }} />
-      {tileError && <p role="alert">{L2(W.tileError)} <button type="button" onClick={() => setAttempt(n => n + 1)}>{L2(W.retry)}</button></p>}
-      <div className="muted" style={{ fontSize: 11, marginTop: 4, textAlign: "right" }}>{stops.filter((s) => s.lat && s.lng).length} {L2(W.stop).toLowerCase()}s</div>
-    </div>
-  );
-}
+export function ShopMap({beatId}:{beatId?:string}) {return <LocationMap url={"/api/shops/map"+(beatId?"?beat_id="+encodeURIComponent(beatId):"")}/>;}
+export function RouteMap({date,salesmanId}:{date?:string;salesmanId?:string}) {const q=new URLSearchParams();if(date)q.set("date",date);if(salesmanId)q.set("salesman_id",salesmanId);return <LocationMap route url={"/api/delivery/route?"+q}/>;}
