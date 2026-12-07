@@ -15,7 +15,7 @@ const providers = {
 function LocationMap({url,route=false}:{url:string;route?:boolean}) {
   const [lang]=useLang(); const ta=lang==="ta"; const t=(en:string, tamil:string)=>ta?tamil:en;
   const [rows,setRows]=useState<Place[]|null>(null), [error,setError]=useState(false), [attempt,setAttempt]=useState(0);
-  const [provider,setProvider]=useState<keyof typeof providers>("osm"), [tileError,setTileError]=useState(false);
+  const [provider,setProvider]=useState<keyof typeof providers>("light"), [tileError,setTileError]=useState(false);
   const [village,setVillage]=useState(""), [search,setSearch]=useState(""), [dues,setDues]=useState(false), [expanded,setExpanded]=useState(false);
   const [mode,setMode]=useState<"pins"|"balances">("pins");
   const mapRef=useRef<HTMLDivElement>(null), instance=useRef<L.Map|null>(null);
