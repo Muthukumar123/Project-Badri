@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ArrowRight, ArrowDown, Boxes, Building2, Camera, ClipboardCheck, ClipboardList, FileText, HandCoins, Languages, LineChart, MessageCircle, PackageCheck, QrCode, ReceiptIndianRupee, RotateCcw, ScanLine, ShieldCheck, Smartphone, Store, Truck, Users, Wallet, Package, IndianRupee, BarChart3, Shield } from "lucide-react";
 import { useLang, setLang } from "./i18n";
 import { brand } from "./brand";
@@ -20,7 +19,7 @@ type L = { ta: string; en: string };
 const PILLARS: { icon: typeof Store; title: L; tagline: L; color: string; items: { icon: typeof Store; label: L }[] }[] = [
   {
     icon: Package, title: { ta: "சரக்கு வரவு", en: "Stock In" },
-    tagline: { ta: "பில் போட்டோ → AI படிப்பு → இருப்பு", en: "Photo bill → AI reads → Stock updated" },
+    tagline: { ta: "பில் பதிவேற்று → சரிபார் → சரக்கு வரவு", en: "Upload bill → Review extracted data → Receive stock" },
     color: "#6366F1", items: [
       { icon: ScanLine, label: { ta: "AI பில் படிப்பான் (OCR)", en: "AI invoice reader (OCR)" } },
       { icon: Boxes, label: { ta: "பேட்ச் & காலாவதி கண்காணிப்பு", en: "Batch & expiry tracking" } },
@@ -47,7 +46,7 @@ const PILLARS: { icon: typeof Store; title: L; tagline: L; color: string; items:
   },
   {
     icon: IndianRupee, title: { ta: "பணம்", en: "Money" },
-    tagline: { ta: "QR → வங்கி நேரடி → ஒப்படைப்பு", en: "QR → Direct to bank → Handover" },
+    tagline: { ta: "UPI → பணம் சரிபார்ப்பு → ஒப்படைப்பு", en: "UPI details → Verify receipt → Cash handover" },
     color: "#D97706", items: [
       { icon: QrCode, label: { ta: "UPI QR + பே லிங்க்", en: "UPI QR + pay link" } },
       { icon: Wallet, label: { ta: "நோட்டு வாரி ஒப்படைப்பு", en: "Note-wise cash handover" } },
@@ -61,7 +60,7 @@ const PILLARS: { icon: typeof Store; title: L; tagline: L; color: string; items:
     color: "#9333EA", items: [
       { icon: LineChart, label: { ta: "டாஷ்போர்ட் + அறிக்கைகள்", en: "Dashboard + reports" } },
       { icon: MessageCircle, label: { ta: "மணி + மின்னஞ்சல் அறிவிப்பு", en: "Bell + email alerts" } },
-      { icon: ClipboardCheck, label: { ta: "முழு தணிக்கை வரலாறு", en: "Full audit trail" } },
+      { icon: ClipboardCheck, label: { ta: "முழு தணிக்கை வரலாறு", en: "Activity and audit records" } },
     ],
   },
   {
@@ -70,7 +69,7 @@ const PILLARS: { icon: typeof Store; title: L; tagline: L; color: string; items:
     color: "#1E3A8A", items: [
       { icon: Languages, label: { ta: "தமிழ் முதலில், எளிய திரை", en: "Tamil first, simple screens" } },
       { icon: Users, label: { ta: "பணி வாரியாக திரை அணுகல்", en: "Role-based screen access" } },
-      { icon: ShieldCheck, label: { ta: "தனித் தரவு + தினம் காப்பு", en: "Isolated data + daily backup" } },
+      { icon: ShieldCheck, label: { ta: "பணிக்கு ஏற்ற தரவு அணுகல்", en: "Role-specific data access" } },
       { icon: Store, label: { ta: "கடைக்காரர் போர்டல்", en: "Shop self-service portal" } },
     ],
   },
@@ -114,7 +113,7 @@ const COPY = {
   sub: { ta: "சரக்கு, பில், டெலிவரி, வசூல், பாக்கி — அனைத்தையும் தமிழில் நிர்வகிக்கலாம். நீங்களே செய்தாலும், சிறு குழுவுடன் செய்தாலும் எளிது.", en: "Manage stock, billing, deliveries, collections and outstanding payments in one place. Built for owner-operated businesses and small teams." },
   explore: { ta: "அம்சங்களைப் பாருங்கள்", en: "Explore features" },
   workflowH: { ta: "ஒரு நாள், தொடக்கம் முதல் முடிவு வரை", en: "One day, start to finish" },
-  workflowT: { ta: "ஒவ்வொரு படியும் அடுத்ததை இயக்கும். எதையும் இரண்டு முறை எழுத வேண்டாம்.", en: "Each step drives the next. Nothing is typed twice." },
+  workflowT: { ta: "ஒவ்வொரு கட்டத்திலும் தெளிவான நிலை; தேவையான இடத்தில் பணியாளர் சரிபார்ப்பு.", en: "Follow each step with clear status and operator review where needed." },
   rolesH: { ta: "நான்கு எளிய அணுகல் வகைகள்", en: "Four simple access profiles" },
   rolesT: { ta: "நீங்களே வியாபாரத்தை நடத்தலாம். தேவைக்கு ஏற்ப அலுவலகம் மற்றும் டெலிவரி பணியாளர்களை சேர்க்கலாம். கடைக்காரர்களுக்கு தனி அணுகல் உண்டு.", en: "Run the business yourself or add office and delivery staff when needed. Retailers have their own private access." },
   ctaH: { ta: "தமிழ்நாட்டு வியாபாரிகளுக்காக", en: "Made for Tamil Nadu traders" },
@@ -156,9 +155,6 @@ function RoleCard({ r, lang }: { r: typeof ROLES[0]; lang: "ta" | "en"; delay: n
    ═══════════════════════════════════════════════════════════════ */
 export function Site() {
   const [lang] = useLang();
-  const [featureIndex, setFeatureIndex] = useState(0);
-  const feature = PILLARS[featureIndex]!;
-  const FeatureIcon = feature.icon;
   const c = (k: keyof typeof COPY) => COPY[k][lang];
   const open = () => { location.href = "/portal"; };
   const openShop = () => { location.href = "/shop"; };
@@ -167,9 +163,9 @@ export function Site() {
     <div className="ws">
       {/* ── Nav ── */}
       <header className="ws-nav"><div className="ws-wrap ws-navin">
-        <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#1E3A8A" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
-        <nav aria-label="sections"><a href="#features">{c("features")}</a><a href="#workflow">{c("day")}</a><a href="#roles">{c("roles")}</a><a href="#help">{lang === "ta" ? "உதவி" : "Help"}</a></nav>
-        <button className="ws-lang" aria-label="Language" onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
+        <a className="ws-brand" href="/" aria-label={brand.name}><LogoMark size={36} tile="#0e766d" /><span>{brand.name}<i>{brand.nameTa}</i></span></a>
+        <nav aria-label={lang === "ta" ? "தளப் பகுதிகள்" : "Site sections"}><a href="#features">{c("features")}</a><a href="#workflow">{c("day")}</a><a href="#roles">{c("roles")}</a><a href="#help">{lang === "ta" ? "உதவி" : "Help"}</a></nav>
+        <button className="ws-lang" aria-label={lang === "ta" ? "Change language to English" : "தமிழுக்கு மாற்று"} onClick={() => setLang(lang === "ta" ? "en" : "ta")}>{lang === "ta" ? "EN" : "தமிழ்"}</button>
         <button className="ws-btn ws-small" onClick={open}>{c("signIn")}</button>
       </div></header>
 
@@ -181,19 +177,40 @@ export function Site() {
             <h1>{c("h1")}</h1>
             <p>{c("sub")}</p>
             <div className="ws-hero-actions">
-              <button className="ws-btn ws-btn-gold" onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}>{c("explore")} <ArrowDown size={20} /></button>
+              <button className="ws-btn ws-btn-gold" onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>{c("explore")} <ArrowDown size={20} /></button>
               <button className="ws-btn ws-btn-outline" onClick={open}>{c("signIn")} <ArrowRight size={20} /></button>
             </div>
           </div>
 
           <div className="ws-hero-visual ws-workspace-preview">
-            <div className="ws-preview-head"><LogoMark size={30} tile="#1E3A8A" /><strong>{lang === "ta" ? "என் வியாபாரம்" : "My business"}</strong><span>{lang === "ta" ? "பணிகள்" : "Workspace"}</span></div>
+            <div className="ws-preview-head"><LogoMark size={30} tile="#0e766d" /><strong>{lang === "ta" ? "என் வியாபாரம்" : "My business"}</strong><span>{lang === "ta" ? "பணிகள்" : "Workspace"}</span></div>
             <div className="ws-preview-body">
               {PILLARS.slice(0, 4).map(p => { const I = p.icon; return <a key={p.title.en} href="#features" className="ws-preview-tile"><I size={24} aria-hidden /><strong>{p.title[lang]}</strong><span>{p.tagline[lang]}</span></a>; })}
               <div className="ws-preview-wide"><LineChart size={22} aria-hidden /><span>{lang === "ta" ? "விற்பனை, பாக்கி, இருப்பு — ஒரே பார்வையில்" : "Sales, dues and stock at a glance"}</span></div>
             </div>
             <div className="ws-preview-foot">{lang === "ta" ? "தமிழ் • ஆங்கிலம் • கணினி • கைபேசி" : "Tamil · English · Desktop · Mobile"}</div>
           </div>
+        </div>
+      </section>
+
+      {/* Quick entry is intentionally more prominent than marketing claims. */}
+      <section className="ws-entry-band" aria-label={lang === "ta" ? "உள்நுழைவு தேர்வுகள்" : "Choose your sign-in"}>
+        <div className="ws-wrap ws-entry-grid">
+          <a className="ws-entry-card" href="/portal">
+            <span className="ws-entry-icon"><Building2 size={26} aria-hidden /></span>
+            <span className="ws-entry-copy"><strong>{lang === "ta" ? "உரிமையாளர் & பணியாளர்" : "Owner & staff"}</strong><small>{lang === "ta" ? "விற்பனை, சரக்கு, கணக்கு, டெலிவரி வேலைகள்" : "Sales, stock, accounts and delivery"}</small></span>
+            <ArrowRight size={22} aria-hidden />
+          </a>
+          <a className="ws-entry-card" href="/shop">
+            <span className="ws-entry-icon"><Store size={26} aria-hidden /></span>
+            <span className="ws-entry-copy"><strong>{lang === "ta" ? "கடைக்காரர்" : "Retail shop"}</strong><small>{lang === "ta" ? "ஆர்டர் மற்றும் கடை கணக்கு" : "Order goods and view your shop account"}</small></span>
+            <ArrowRight size={22} aria-hidden />
+          </a>
+          <a className="ws-entry-card" href="#help">
+            <span className="ws-entry-icon"><MessageCircle size={26} aria-hidden /></span>
+            <span className="ws-entry-copy"><strong>{lang === "ta" ? "எப்படி பயன்படுத்துவது?" : "Need help?"}</strong><small>{lang === "ta" ? "தமிழில், ஆங்கிலத்தில் வழிகாட்டுதல்" : "Step-by-step guidance in Tamil and English"}</small></span>
+            <ArrowRight size={22} aria-hidden />
+          </a>
         </div>
       </section>
 
@@ -204,16 +221,10 @@ export function Site() {
           <h2>{lang === "ta" ? "அன்றாட வேலைகளுக்கு ஒரே தளம்" : "Everything you need for the working day"}</h2>
           <p className="ws-lead">{lang === "ta" ? "கொள்முதல் முதல் பண வசூல் வரை" : "From supplier invoices to collecting payments"}</p>
         </div>
-        <section className="ws-feature-carousel" aria-label={lang === "ta" ? "அம்ச சிறப்பம்சங்கள்" : "Feature highlights"} aria-roledescription="carousel">
-          <div className="ws-feature-carousel-content" aria-live="polite">
-            <FeatureIcon size={28} aria-hidden />
-            <div><small>{featureIndex + 1} / {PILLARS.length}</small><h3>{feature.title[lang]}</h3><p>{feature.tagline[lang]}</p></div>
-          </div>
-          <div className="ws-feature-carousel-actions">
-            <button type="button" onClick={() => setFeatureIndex((featureIndex + PILLARS.length - 1) % PILLARS.length)}>{lang === "ta" ? "முந்தையது" : "Previous"}</button>
-            <button type="button" onClick={() => setFeatureIndex((featureIndex + 1) % PILLARS.length)}>{lang === "ta" ? "அடுத்தது" : "Next"}</button>
-          </div>
-        </section>
+        <div className="ws-feature-intro">
+          <span>{lang === "ta" ? "6 முக்கிய பணிகள்" : "6 connected work areas"}</span>
+          <p>{lang === "ta" ? "கீழே உள்ள ஒவ்வொரு பகுதியும் நேரடியாக உங்கள் அன்றாட வேலையுடன் தொடர்புடையது." : "Choose the work area below to see what your team can do."}</p>
+        </div>
         <div className="ws-pillars">
           {PILLARS.map((p, i) => <PillarCard key={i} p={p} lang={lang} delay={i * 100} />)}
         </div>

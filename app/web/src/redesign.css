@@ -1,0 +1,215 @@
+@import "@fontsource/noto-sans/400.css";
+@import "@fontsource/noto-sans/500.css";
+@import "@fontsource/noto-sans/600.css";
+@import "@fontsource/noto-sans/700.css";
+
+/* TradeFlow visual system — calm teal, warm parchment, high contrast.
+   Layers over the legacy CSS while preserving workflows and responsive layouts. */
+:root {
+  --font: "Noto Sans", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-latin: "Noto Sans", system-ui, sans-serif;
+  --font-tamil: "Noto Sans Tamil", "Noto Sans", sans-serif;
+  --brand: #0e766d;
+  --brand-tint: #e4f5f0;
+  --navy: #143b39;
+  --navy-deep: #0c302f;
+  --ink: #172e2d;
+  --ink-secondary: #355653;
+  --muted: #526c68;
+  --bg: #f5f7f2;
+  --line: #d7e5df;
+  --card: #fffefa;
+  --focus: #007f74;
+  --r: 17px;
+  --r-sm: 11px;
+  --r-lg: 23px;
+  --shadow: 0 3px 14px rgba(21,62,54,.06);
+}
+body { font-family: var(--font); background: var(--bg); letter-spacing: 0; }
+:lang(ta), [lang="ta"] { font-family: var(--font-tamil); letter-spacing: 0; }
+:where(button, input, select, textarea) { font-family: inherit; }
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid #e5a331 !important; outline-offset: 3px;
+}
+:where(button, a) { touch-action: manipulation; }
+.app.portal {
+  --brand: #0e766d; --brand-tint: #e4f5f0;
+  --bg: #f5f7f2; --card: #fffefa; --ink: #172e2d;
+  --muted: #526c68; --line: #d7e5df; --border: #d7e5df;
+  --navy: #143b39; --r: 17px; --r-sm: 11px;
+  font-family: var(--font); background: var(--bg);
+}
+.app.portal > .top {
+  background: #143b39;
+  border-bottom: 3px solid #d6a64e;
+  box-shadow: 0 4px 16px rgba(14,44,41,.12);
+}
+.app.portal > .top h1 { font-weight: 700; font-size: 19px; }
+.app.portal > .top .sub { color: #e1efea; }
+.app.portal .workspace-tools {
+  background: #fffefa; border-bottom: 1px solid var(--line);
+  padding-block: 16px; gap: 12px;
+}
+.app.portal .workspace-location span {
+  color: #52716a; font-size: 12px; font-weight: 700;
+  letter-spacing: .065em; text-transform: uppercase;
+}
+.app.portal .workspace-location strong { font-size: 20px; color: #143b39; }
+.app.portal .workspace-find {
+  border: 1px solid #bdd5cd; background: #f0f8f3;
+  color: #15574f; font-size: 14px; border-radius: 12px;
+  font-weight: 700; min-height: 48px;
+}
+.app.portal .workspace-find:hover { background: #ddf2e8; }
+.app.portal .workspace-finder { background: #fcfefa; border-bottom: 2px solid #b2d8ca; }
+.app.portal .workspace-finder section button {
+  background: #eff8f3; color: #124d47; border-color: #bed9cc;
+  border-radius: 12px; font-weight: 700;
+}
+.app.portal .workspace-finder section button:hover { background: #d9eee3; }
+.app.portal .page { gap: 20px; }
+.app.portal .card {
+  background: var(--card); border: 1px solid #dbe8df;
+  border-radius: 18px; box-shadow: var(--shadow);
+}
+.app.portal .card h2 { color: #153f3a; font-size: 19px; }
+.app.portal .dashboard-heading h1 {
+  font-size: clamp(26px,3vw,38px); color: #143b39; letter-spacing: -.025em;
+}
+.app.portal .dashboard-heading p { color: #526c68; }
+.app.portal .stat-tile {
+  background: #fffefa; border-top: 4px solid #0e766d;
+  border-radius: 18px;
+}
+.app.portal .stat-tile:nth-child(2) { border-top-color: #d09b3f; }
+.app.portal .stat-tile:nth-child(3) { border-top-color: #467fbd; }
+.app.portal .stat-tile:nth-child(4) { border-top-color: #9c7ab5; }
+.app.portal .stat-num { color: #143b39; font-weight: 700; }
+.app.portal .quick-btn {
+  background: #e9f5ee; border: 1px solid #c1e0cf;
+  color: #155e54; border-radius: 12px; font-weight: 700;
+}
+.app.portal .quick-btn:hover { background: #d8ecdf; }
+.app.portal .section-label { color: #21564f; font-size: 15px; font-weight: 700; }
+.app.portal .bar { background: #fffefa; border-color: #d1e4dc; }
+.app.portal .bar button { color: #45645c; font-weight: 600; }
+.app.portal .bar button.on { color: #0b625a; }
+.app.portal .bar button.on .ico { background: #dcf4e8; }
+.app.portal .nav-overflow-panel { background: #fffefa; }
+.app.portal .nav-overflow-panel button.on { color: #0c655b; background: #e4f5f0; }
+.app.portal .btn:not(.ghost):not(.go):not(.stop):not(.wait):not(.orders):not(.delivery) {
+  background: #0e766d; color: white; text-shadow: none; box-shadow: none;
+}
+.app.portal .btn.go { background: #197247; }
+.app.portal .btn.ghost { border-color: #b7d4ca; color: #15574f; background: #fffefa; }
+.app.portal .btn:disabled { opacity: .48; }
+.app.portal .shop, .app.portal .linkrow { border-color: var(--line); }
+.app.portal input, .app.portal select, .app.portal textarea {
+  border-color: #b8d2ca; border-radius: 11px; background: #fff;
+}
+.app.portal .pill { font-weight: 700; }
+.app.portal .muted { color: #546b66; }
+.app.login { font-family: var(--font); }
+.app.login .hero { background: linear-gradient(150deg,#123b37,#0f665c 75%,#1d8273); }
+.app.login .sheet { background: #fffefa; }
+.app.login .sheet .btn { background: #0e766d; box-shadow: none; }
+.app.login .hero .headline { color: #fffdf4; }
+.app.login input { border-color: #b8d2ca; }
+.app.login .hero .lang { background: #fffefa; color: #143b39; }
+/* Public website: less decoration, clearer user journeys and typography. */
+.ws {
+  --ws-ink: #183c36; --ws-muted: #526c68;
+  --ws-gold: #92610d; --ws-gold-light: #eadcc0;
+  --ws-navy: #0e766d; --ws-navy-deep: #103c38;
+  --brand: #0e766d;
+  font-family: var(--font); background: #fffefa; color: var(--ws-ink);
+}
+.ws .ws-nav { background: rgba(255,254,250,.97); border-color: #d8e6db; }
+.ws .ws-brand { color: #143b39; }
+.ws .ws-nav nav a { color: #244b43; }
+.ws .ws-nav nav a:hover { color: #0e766d; }
+.ws .ws-hero {
+  background: linear-gradient(135deg,#103c38 0%,#0d6158 68%,#146c60 100%);
+  padding-top: 74px; padding-bottom: 88px;
+}
+.ws .ws-hero-text h1 { letter-spacing: -.03em; text-shadow: none; }
+.ws .ws-hero-text p { color: #e9f5e9; }
+.ws .ws-btn { background: #0e766d; border-radius: 12px; box-shadow: none; }
+.ws .ws-btn:hover { background: #07574f; box-shadow: none; }
+.ws .ws-btn-gold { background: #f6c971 !important; color: #273f32 !important; box-shadow: none; }
+.ws .ws-feature-carousel { background: #f0f7f2; border-color: #d0e6d9; }
+.ws .ws-feature-carousel-content { color: #164b42; }
+.ws .ws-kicker { color: #825709; }
+.ws .ws-section { padding-block: 68px; }
+.ws .ws-lead { color: #48635e; }
+.ws :focus-visible { outline-color: #e5a331; }
+@media (min-width:1024px) {
+  .app.portal > .bar {
+    background: #f8faf5; border-right: 1px solid #d7e5df;
+    padding: 22px 14px;
+  }
+  .app.portal > .bar button {
+    border-radius: 12px; min-height: 47px; margin-block: 2px;
+  }
+  .app.portal > .bar button.on {
+    background: #dff0e7; color: #12594d; box-shadow: inset 4px 0 #0e766d;
+  }
+  .app.portal > .bar .nav-group-title { color: #526c68; }
+}
+@media (max-width: 700px) {
+  .app.portal .workspace-tools { padding: 12px 14px; }
+  .app.portal .workspace-location strong { font-size: 17px; }
+  .app.portal .workspace-find { min-height: 48px; }
+  .app.portal .card { border-radius: 15px; }
+  .app.portal .bar button { min-height: 64px; }
+  .ws .ws-hero { padding-block: 48px 80px; }
+  .ws .ws-section { padding-block: 46px; }
+}
+@media print {
+  .app.portal .card { box-shadow: none; background: #fff; }
+  .app.portal .stat-tile { border-top: 1px solid #ddd; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws *, .ws *::before, .ws *::after { animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* Public site: clear role-first entry strip and straightforward feature cards */
+.ws .ws-entry-band {
+  background: #eaf3ec;
+  border-bottom: 1px solid #d5e5d7;
+  padding: 24px 0;
+}
+.ws .ws-entry-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.ws .ws-entry-card {
+  display: flex; align-items: center; gap: 14px;
+  min-height: 116px; padding: 20px;
+  background: #fffefa; color: #184a40;
+  text-decoration: none; border: 1px solid #cfe0d4;
+  border-radius: 17px; box-shadow: 0 3px 12px rgba(17,63,51,.06);
+  transition: background .15s, border-color .15s;
+}
+.ws .ws-entry-card:hover { background: #f7fbf6; border-color: #0e766d; }
+.ws .ws-entry-icon {
+  display: grid; place-items: center; flex: 0 0 51px;
+  height: 51px; border-radius: 14px; color: #0c6759; background: #e0f1e8;
+}
+.ws .ws-entry-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ws .ws-entry-copy strong { font-size: 17px; line-height: 1.4; }
+.ws .ws-entry-copy small { color: #526c68; font-size: 13px; line-height: 1.5; }
+.ws .ws-entry-card > svg { flex: 0 0 auto; color: #0c6759; }
+.ws .ws-feature-intro {
+  padding: 15px 20px; margin-bottom: 24px;
+  border-left: 4px solid #d6a64e; background: #faf7ed;
+  border-radius: 0 12px 12px 0;
+}
+.ws .ws-feature-intro span { color: #17473d; font-weight: 700; font-size: 16px; }
+.ws .ws-feature-intro p { margin: 4px 0 0; color: #546962; font-size: 14px; }
+.ws .ws-pillar { background: #fffefa; border: 1px solid #dbe8df; border-radius: 17px; box-shadow: 0 2px 8px rgba(17,63,51,.04); }
+.ws .ws-role-card { background: #fffefa; border: 1px solid #dbe8df; border-radius: 17px; }
+.ws .ws-preview-tile { background: #fffefa; }
+.ws .ws-next-card { border-color: #d7e5df; }
+.ws .ws-foot { background: #123b37; }
+@media (max-width: 900px) {
+  .ws .ws-entry-grid { grid-template-columns: 1fr; }
+  .ws .ws-entry-card { min-height: 82px; padding: 15px 17px; }
+}
