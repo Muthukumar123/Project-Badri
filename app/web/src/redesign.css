@@ -213,3 +213,24 @@ body { font-family: var(--font); background: var(--bg); letter-spacing: 0; }
   .ws .ws-entry-grid { grid-template-columns: 1fr; }
   .ws .ws-entry-card { min-height: 82px; padding: 15px 17px; }
 }
+
+.geo-workspace{display:grid;gap:12px;min-width:0}
+.geo-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#143b39}
+.geo-summary strong{font-size:18px}.geo-summary span{font-size:14px;color:#526c68}.geo-summary button{margin-left:auto}
+.geo-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.geo-controls label{display:grid;gap:4px;font-size:13px;font-weight:600;min-width:0}
+.geo-controls input,.geo-controls select{width:100%;min-height:44px;padding:8px}
+.geo-controls .geo-check{display:flex;align-items:center;gap:8px}.geo-check input{width:20px;min-height:20px}
+.geo-canvas{height:clamp(280px,48vh,540px);width:100%;border:1px solid #d7e5df;border-radius:14px;overflow:hidden;isolation:isolate;z-index:0}
+.naanayam-map-pin{background:transparent!important;border:0!important}
+.naanayam-map-pin span{width:34px;height:34px;border:2px solid white;border-radius:50%;display:grid;place-items:center;color:white;font-size:13px;font-weight:700;box-shadow:0 2px 6px #0005}
+.geo-expanded{position:fixed;inset:12px;background:#fffefa;padding:16px;z-index:1000;overflow:auto;align-content:start;border-radius:14px;box-shadow:0 0 0 20px #143b3980}
+.geo-expanded .geo-canvas{height:58vh}
+.geo-list summary{cursor:pointer;padding:12px;background:#edf6ef;border-radius:10px;font-weight:700}
+.geo-list-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #d7e5df}
+.geo-list-row small{display:block;color:#526c68}
+.brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.brief-grid button{display:grid;gap:5px;text-align:left;background:#edf6ef;border:1px solid #cfe0d4;border-radius:12px;padding:14px;color:#143b39}
+.brief-grid strong{font-size:26px}.brief-grid small{color:#526c68}.daily-brief p{margin:12px 0 0}
+#dashboard-actions{scroll-margin-top:100px}
+@media(max-width:600px){.geo-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.geo-expanded{inset:0;padding:12px;border-radius:0}}
